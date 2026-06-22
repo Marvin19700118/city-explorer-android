@@ -1,0 +1,58 @@
+{
+  "nav": {
+    "map": "Map",
+    "pois": "Places",
+    "food": "Food",
+    "history": "History",
+    "achievements": "Achievements",
+    "settings": "Settings",
+    "attractions": "Attractions"
+  },
+  "common": {
+    "loading": "Loading...",
+    "cancel": "Cancel",
+    "confirm": "Confirm",
+    "close": "Close",
+    "save": "Save",
+    "delete": "Delete",
+    "xp": "XP"
+  },
+  "dailyTasks": {
+    "title": "Daily Tasks",
+    "subtitle": "Complete tasks to earn XP rewards",
+    "completed": "Completed",
+    "allDone": "All daily tasks completed!",
+    "xpEarned": "XP Earned",
+    "progress": "Progress"
+  },
+  "achievements": {
+    "title": "Achievements",
+    "level": "Level",
+    "totalXp": "Total XP",
+    "streak": "Daily Streak",
+    "days": "days",
+    "pet": "Explorer Companion"
+  },
+  "settings": {
+    "title": "Settings",
+    "language": {
+      "title": "Language",
+      "toggle": "Switch to Traditional Chinese"
+    },
+    "notifications": {
+      "title": "Push Notifications",
+      "description": "Enable notifications to receive daily task reminders"
+    },
+    "dailyGoal": {
+      "title": "Daily Walking Goal",
+      "description": "Set your daily distance target"
+    }
+  },
+  "map": {
+    "startRecording": "Start Recording",
+    "stopRecording": "Stop Recording",
+    "tracking": "Recording",
+    "distance": "Distance",
+    "duration": "Duration"
+  }
+}

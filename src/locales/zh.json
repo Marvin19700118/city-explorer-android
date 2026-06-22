@@ -1,0 +1,58 @@
+{
+  "nav": {
+    "map": "地圖",
+    "pois": "地點",
+    "food": "美食",
+    "history": "紀錄",
+    "achievements": "成就",
+    "settings": "設定",
+    "attractions": "景點"
+  },
+  "common": {
+    "loading": "載入中...",
+    "cancel": "取消",
+    "confirm": "確認",
+    "close": "關閉",
+    "save": "儲存",
+    "delete": "刪除",
+    "xp": "XP"
+  },
+  "dailyTasks": {
+    "title": "今日任務",
+    "subtitle": "完成任務獲得 XP 獎勵",
+    "completed": "已完成",
+    "allDone": "今日任務全部完成！",
+    "xpEarned": "已獲得 XP",
+    "progress": "進度"
+  },
+  "achievements": {
+    "title": "成就",
+    "level": "等級",
+    "totalXp": "總 XP",
+    "streak": "連續打卡",
+    "days": "天",
+    "pet": "探索夥伴"
+  },
+  "settings": {
+    "title": "設定",
+    "language": {
+      "title": "語言",
+      "toggle": "切換為英文"
+    },
+    "notifications": {
+      "title": "推播通知",
+      "description": "開啟通知以接收每日任務提醒"
+    },
+    "dailyGoal": {
+      "title": "每日步行目標",
+      "description": "設定每天想走的距離目標"
+    }
+  },
+  "map": {
+    "startRecording": "開始記錄",
+    "stopRecording": "結束記錄",
+    "tracking": "記錄中",
+    "distance": "距離",
+    "duration": "時間"
+  }
+}
