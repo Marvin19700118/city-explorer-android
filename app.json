@@ -18,7 +18,9 @@
       "infoPlist": {
         "NSLocationWhenInUseUsageDescription": "我們需要您的位置來顯示附近景點並記錄您的探索路線。",
         "NSLocationAlwaysAndWhenInUseUsageDescription": "我們需要您的位置來記錄您的探索路線。",
-        "UIBackgroundModes": ["location"]
+        "UIBackgroundModes": [
+          "location"
+        ]
       }
     },
     "android": {
@@ -58,7 +60,8 @@
           "color": "#4ade80",
           "sounds": []
         }
-      ]
+      ],
+      "expo-asset"
     ]
   }
 }
