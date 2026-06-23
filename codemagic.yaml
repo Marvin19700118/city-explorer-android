@@ -83,6 +83,10 @@ workflows:
           EXPO_PUBLIC_GEMINI_API_KEY=$GEMINI_API_KEY \
           npx expo prebuild --platform ios --non-interactive
 
+      - name: Install CocoaPods
+        script: |
+          cd ios && pod install
+
       - name: Set up code signing
         script: |
           xcode-project use-profiles
@@ -93,19 +97,15 @@ workflows:
           SCHEME=$(xcodebuild -list -workspace "$WORKSPACE" 2>/dev/null | awk '/Schemes/{found=1; next} found && NF{print $1; exit}')
           echo "Workspace: $WORKSPACE"
           echo "Scheme: $SCHEME"
-          xcodebuild \
-            -workspace "$WORKSPACE" \
-            -scheme "$SCHEME" \
-            -configuration Release \
-            -archivePath "$CM_BUILD_DIR/app.xcarchive" \
-            -allowProvisioningUpdates \
-            archive | xcpretty
           xcode-project build-ipa \
             --workspace "$WORKSPACE" \
-            --archive "$CM_BUILD_DIR/app.xcarchive"
+            --scheme "$SCHEME" \
+            --config Release \
+            --archive-directory "$CM_BUILD_DIR/xcarchive" \
+            --ipa-directory "$CM_BUILD_DIR/ipa"
 
     artifacts:
-      - build/ios/ipa/*.ipa
+      - $CM_BUILD_DIR/ipa/*.ipa
       - /tmp/xcodebuild_logs/*.log
 
     publishing:
