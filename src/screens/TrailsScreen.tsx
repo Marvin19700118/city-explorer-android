@@ -1,11 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, SafeAreaView,
-  TouchableOpacity, TextInput, Linking, ActivityIndicator,
+  TouchableOpacity, TextInput, Linking, ActivityIndicator, FlatList,
 } from 'react-native';
 import * as Location from 'expo-location';
 import { useGame } from '../context/GameContext';
-import { TRAIL_ROUTES, TrailRoute } from '../lib/trailRoutes';
+import { TRAIL_ROUTES, TRAIL_CITIES, TrailRoute } from '../lib/trailRoutes';
 
 const API_KEY = process.env.EXPO_PUBLIC_GEMINI_API_KEY ?? '';
 
@@ -29,7 +29,7 @@ function calcDistanceKm(lat1: number, lng1: number, lat2: number, lng2: number):
 async function fetchTrailIntro(trail: TrailRoute): Promise<string> {
   const body = {
     system_instruction: { parts: [{ text: '你是台灣登山步道專家，用繁體中文介紹步道，語氣生動有趣，約150字。' }] },
-    contents: [{ role: 'user', parts: [{ text: `請介紹「${trail.name}」（${trail.area}），難度：${trail.difficultyLabel}，全長 ${trail.distanceKm} km。路線：${trail.description}` }] }],
+    contents: [{ role: 'user', parts: [{ text: `請介紹「${trail.name}」（${trail.area}），難度：${trail.difficultyLabel}，所需時間：${trail.timeLabel}，類型：${trail.trailType}，入口：${trail.entrance}` }] }],
     generationConfig: { temperature: 0.8, maxOutputTokens: 512 },
   };
   const res = await fetch(
@@ -40,22 +40,11 @@ async function fetchTrailIntro(trail: TrailRoute): Promise<string> {
   return data.candidates?.[0]?.content?.parts?.[0]?.text ?? '無法取得 AI 簡介';
 }
 
-function openGoogleMaps(trail: TrailRoute) {
-  const query = encodeURIComponent(trail.entrance.split('/')[0].trim());
-  const url = `https://www.google.com/maps/search/?api=1&query=${query}`;
-  Linking.openURL(url);
-}
-
-type DetailTab = 'route' | 'ai';
-
 function TrailCard({ trail, dist, done, onToggleDone }: {
-  trail: TrailRoute;
-  dist: number | null;
-  done: boolean;
-  onToggleDone: () => void;
+  trail: TrailRoute; dist: number | null; done: boolean; onToggleDone: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState<DetailTab>('route');
+  const [activeTab, setActiveTab] = useState<'route' | 'ai'>('route');
   const [aiText, setAiText] = useState('');
   const [aiLoading, setAiLoading] = useState(false);
 
@@ -63,14 +52,9 @@ function TrailCard({ trail, dist, done, onToggleDone }: {
     setActiveTab('ai');
     if (aiText) return;
     setAiLoading(true);
-    try {
-      const text = await fetchTrailIntro(trail);
-      setAiText(text);
-    } catch {
-      setAiText('AI 簡介載入失敗，請稍後再試。');
-    } finally {
-      setAiLoading(false);
-    }
+    try { setAiText(await fetchTrailIntro(trail)); }
+    catch { setAiText('AI 簡介載入失敗，請稍後再試。'); }
+    finally { setAiLoading(false); }
   }
 
   return (
@@ -85,7 +69,7 @@ function TrailCard({ trail, dist, done, onToggleDone }: {
             <View style={[styles.diffBadge, { backgroundColor: DIFFICULTY_COLOR[trail.difficulty] + '33', borderColor: DIFFICULTY_COLOR[trail.difficulty] }]}>
               <Text style={[styles.diffText, { color: DIFFICULTY_COLOR[trail.difficulty] }]}>{trail.difficultyLabel}</Text>
             </View>
-            <Text style={styles.kmText}>{trail.distanceKm} km</Text>
+            <Text style={styles.kmText}>{trail.timeLabel}</Text>
             <Text style={styles.areaText}>{trail.area}</Text>
           </View>
           {dist !== null && <Text style={styles.nearbyText}>📍 {dist.toFixed(1)} km</Text>}
@@ -95,40 +79,32 @@ function TrailCard({ trail, dist, done, onToggleDone }: {
 
       {open && (
         <View style={styles.detail}>
-          {/* Tabs */}
           <View style={styles.detailTabs}>
-            <TouchableOpacity
-              style={[styles.detailTab, activeTab === 'route' && styles.detailTabActive]}
-              onPress={() => setActiveTab('route')}
-            >
+            <TouchableOpacity style={[styles.detailTab, activeTab === 'route' && styles.detailTabActive]} onPress={() => setActiveTab('route')}>
               <Text style={[styles.detailTabText, activeTab === 'route' && styles.detailTabTextActive]}>🗺️ 路線導覽</Text>
             </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.detailTab, activeTab === 'ai' && styles.detailTabActive]}
-              onPress={handleAiTab}
-            >
+            <TouchableOpacity style={[styles.detailTab, activeTab === 'ai' && styles.detailTabActive]} onPress={handleAiTab}>
               <Text style={[styles.detailTabText, activeTab === 'ai' && styles.detailTabTextActive]}>✨ AI 簡介</Text>
             </TouchableOpacity>
           </View>
-
           {activeTab === 'route' ? (
             <>
-              <Text style={styles.routeDesc}>{trail.description}</Text>
-              <Text style={styles.detailLabel}>📍 入口：{trail.entrance.split('/')[0].trim()}</Text>
-              <TouchableOpacity style={styles.mapsBtn} onPress={() => openGoogleMaps(trail)}>
+              <Text style={styles.detailLabel}>⏱ 所需時間：{trail.timeLabel}</Text>
+              <Text style={styles.detailLabel}>🥾 類型：{trail.trailType}</Text>
+              <Text style={styles.detailLabel}>📍 入口：{trail.entrance}</Text>
+              <TouchableOpacity
+                style={styles.mapsBtn}
+                onPress={() => trail.mapsUrl ? Linking.openURL(trail.mapsUrl) : null}
+              >
                 <Text style={styles.mapsBtnText}>📍 Google Maps 導航前往起點</Text>
               </TouchableOpacity>
             </>
           ) : (
             <View style={styles.aiBox}>
-              {aiLoading ? (
-                <View style={styles.aiLoading}>
-                  <ActivityIndicator color="#4ade80" />
-                  <Text style={styles.aiLoadingText}>AI 生成中...</Text>
-                </View>
-              ) : (
-                <Text style={styles.aiText}>{aiText}</Text>
-              )}
+              {aiLoading
+                ? <View style={styles.aiLoading}><ActivityIndicator color="#4ade80" /><Text style={styles.aiLoadingText}>AI 生成中...</Text></View>
+                : <Text style={styles.aiText}>{aiText}</Text>
+              }
             </View>
           )}
         </View>
@@ -142,9 +118,8 @@ export default function TrailsScreen() {
   const [userLat, setUserLat] = useState<number | null>(null);
   const [userLng, setUserLng] = useState<number | null>(null);
   const [search, setSearch] = useState('');
+  const [selectedCity, setSelectedCity] = useState('全部');
   const [completedIds, setCompletedIds] = useState<Set<string>>(new Set());
-  const [expandRoutes, setExpandRoutes] = useState(true);
-  const [expandHistory, setExpandHistory] = useState(true);
 
   useEffect(() => {
     Location.getCurrentPositionAsync({}).then(loc => {
@@ -153,102 +128,88 @@ export default function TrailsScreen() {
     }).catch(() => {});
   }, []);
 
-  const sortedTrails = [...TRAIL_ROUTES]
-    .filter(t => t.name.includes(search) || t.area.includes(search))
-    .sort((a, b) => {
-      if (userLat === null || userLng === null) return 0;
-      return calcDistanceKm(userLat, userLng, a.lat, a.lng) - calcDistanceKm(userLat, userLng, b.lat, b.lng);
-    });
+  const filteredTrails = useMemo(() => {
+    return [...TRAIL_ROUTES]
+      .filter(t => {
+        const matchCity = selectedCity === '全部' || t.city === selectedCity;
+        const matchSearch = !search || t.name.includes(search) || t.area.includes(search) || t.trailType.includes(search);
+        return matchCity && matchSearch;
+      })
+      .sort((a, b) => {
+        if (userLat === null || userLng === null) return 0;
+        return calcDistanceKm(userLat, userLng, a.lat, a.lng) - calcDistanceKm(userLat, userLng, b.lat, b.lng);
+      });
+  }, [search, selectedCity, userLat, userLng]);
 
   const totalWalkedKm = trips.reduce((sum, t) => sum + t.distance, 0);
 
   function toggleComplete(id: string) {
-    setCompletedIds(prev => {
-      const next = new Set(prev);
-      next.has(id) ? next.delete(id) : next.add(id);
-      return next;
-    });
+    setCompletedIds(prev => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
   }
 
   return (
     <SafeAreaView style={styles.container}>
+      {/* Header */}
       <View style={styles.header}>
         <Text style={styles.title}>🏔️ 步道管理</Text>
         <View style={styles.statsRow}>
-          <View style={styles.statBox}>
-            <Text style={styles.statNum}>{TRAIL_ROUTES.length}</Text>
-            <Text style={styles.statLbl}>步道</Text>
-          </View>
-          <View style={styles.statBox}>
-            <Text style={styles.statNum}>{completedIds.size}</Text>
-            <Text style={styles.statLbl}>已完成</Text>
-          </View>
-          <View style={styles.statBox}>
-            <Text style={styles.statNum}>{totalWalkedKm.toFixed(1)}</Text>
-            <Text style={styles.statLbl}>已走 km</Text>
-          </View>
+          <View style={styles.statBox}><Text style={styles.statNum}>{TRAIL_ROUTES.length}</Text><Text style={styles.statLbl}>步道</Text></View>
+          <View style={styles.statBox}><Text style={styles.statNum}>{completedIds.size}</Text><Text style={styles.statLbl}>已完成</Text></View>
+          <View style={styles.statBox}><Text style={styles.statNum}>{totalWalkedKm.toFixed(1)}</Text><Text style={styles.statLbl}>已走 km</Text></View>
         </View>
         <TextInput
           style={styles.searchBox}
-          placeholder="搜尋步道名稱或地區..."
+          placeholder="搜尋步道名稱、地區或類型..."
           placeholderTextColor="#6b7280"
           value={search}
           onChangeText={setSearch}
         />
       </View>
 
-      <ScrollView contentContainerStyle={styles.scroll}>
-        {/* 我的散步紀錄 */}
-        <TouchableOpacity style={styles.sectionHeader} onPress={() => setExpandHistory(!expandHistory)}>
-          <Text style={styles.sectionTitle}>🚶 我的散步紀錄</Text>
-          <View style={styles.sectionRight}>
-            <View style={styles.countBadge}><Text style={styles.countText}>{trips.length}</Text></View>
-            <Text style={styles.chevron}>{expandHistory ? '▲' : '▼'}</Text>
-          </View>
-        </TouchableOpacity>
-        {expandHistory && (
-          trips.length === 0 ? (
-            <View style={styles.emptyCard}>
-              <Text style={styles.emptyText}>還沒有紀錄，去地圖頁開始記錄！</Text>
-            </View>
-          ) : (
-            trips.map(trip => (
-              <View key={trip.id} style={styles.card}>
-                <Text style={styles.trailName}>散步紀錄 {trip.date}</Text>
-                <View style={styles.badgeRow}>
-                  <View style={[styles.diffBadge, { backgroundColor: '#4ade8033', borderColor: '#4ade80' }]}>
-                    <Text style={[styles.diffText, { color: '#4ade80' }]}>輕鬆</Text>
-                  </View>
-                  <Text style={styles.kmText}>{trip.distance.toFixed(1)} km</Text>
-                </View>
-              </View>
-            ))
-          )
-        )}
-
-        {/* 預設步道 */}
-        <TouchableOpacity style={styles.sectionHeader} onPress={() => setExpandRoutes(!expandRoutes)}>
-          <Text style={styles.sectionTitle}>🏔️ 預設步道（由近到遠）</Text>
-          <View style={styles.sectionRight}>
-            <View style={styles.countBadge}><Text style={styles.countText}>{sortedTrails.length}</Text></View>
-            <Text style={styles.chevron}>{expandRoutes ? '▲' : '▼'}</Text>
-          </View>
-        </TouchableOpacity>
-        {expandRoutes && sortedTrails.map(trail => {
-          const dist = userLat !== null && userLng !== null
-            ? calcDistanceKm(userLat, userLng, trail.lat, trail.lng)
-            : null;
-          return (
-            <TrailCard
-              key={trail.id}
-              trail={trail}
-              dist={dist}
-              done={completedIds.has(trail.id)}
-              onToggleDone={() => toggleComplete(trail.id)}
-            />
-          );
-        })}
+      {/* City tabs */}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.cityTabBar} contentContainerStyle={styles.cityTabContent}>
+        {TRAIL_CITIES.map(city => (
+          <TouchableOpacity
+            key={city}
+            style={[styles.cityTab, selectedCity === city && styles.cityTabActive]}
+            onPress={() => setSelectedCity(city)}
+          >
+            <Text style={[styles.cityTabText, selectedCity === city && styles.cityTabTextActive]}>{city}</Text>
+          </TouchableOpacity>
+        ))}
       </ScrollView>
+
+      {/* Result count */}
+      <Text style={styles.resultCount}>
+        {selectedCity === '全部' ? '' : `${selectedCity} · `}
+        {filteredTrails.length} 條{userLat ? '（由近到遠）' : ''}
+      </Text>
+
+      {/* Trail list */}
+      <FlatList
+        data={filteredTrails}
+        keyExtractor={t => t.id}
+        contentContainerStyle={styles.list}
+        renderItem={({ item }) => {
+          const dist = userLat !== null && userLng !== null
+            ? calcDistanceKm(userLat, userLng, item.lat, item.lng)
+            : null;
+          return <TrailCard trail={item} dist={dist} done={completedIds.has(item.id)} onToggleDone={() => toggleComplete(item.id)} />;
+        }}
+        ListHeaderComponent={
+          trips.length > 0 ? (
+            <View style={styles.historySection}>
+              <Text style={styles.sectionTitle}>🚶 我的散步紀錄</Text>
+              {trips.map(trip => (
+                <View key={trip.id} style={styles.card}>
+                  <Text style={styles.trailName}>散步紀錄 {trip.date}</Text>
+                  <Text style={styles.areaText}>{trip.distance.toFixed(1)} km</Text>
+                </View>
+              ))}
+            </View>
+          ) : null
+        }
+      />
     </SafeAreaView>
   );
 }
@@ -262,13 +223,16 @@ const styles = StyleSheet.create({
   statNum: { fontSize: 20, fontWeight: 'bold', color: '#4ade80' },
   statLbl: { fontSize: 11, color: '#9ca3af', marginTop: 2 },
   searchBox: { backgroundColor: '#1a1a2e', borderRadius: 10, padding: 10, color: '#fff', fontSize: 14, borderWidth: 1, borderColor: '#16213e' },
-  scroll: { paddingHorizontal: 16, paddingBottom: 20 },
-  sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#16213e', marginBottom: 8 },
-  sectionTitle: { fontSize: 14, fontWeight: '600', color: '#d1d5db' },
-  sectionRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  countBadge: { backgroundColor: '#4ade8033', borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2 },
-  countText: { color: '#4ade80', fontSize: 12, fontWeight: 'bold' },
-  chevron: { color: '#6b7280', fontSize: 12 },
+  cityTabBar: { maxHeight: 44 },
+  cityTabContent: { paddingHorizontal: 12, gap: 8, paddingVertical: 6 },
+  cityTab: { paddingHorizontal: 14, paddingVertical: 6, borderRadius: 16, backgroundColor: '#1a1a2e', borderWidth: 1, borderColor: '#374151' },
+  cityTabActive: { backgroundColor: '#4ade80', borderColor: '#4ade80' },
+  cityTabText: { color: '#9ca3af', fontSize: 13 },
+  cityTabTextActive: { color: '#0f0f1a', fontWeight: 'bold' },
+  resultCount: { color: '#6b7280', fontSize: 12, paddingHorizontal: 16, paddingBottom: 6 },
+  list: { paddingHorizontal: 16, paddingBottom: 20 },
+  historySection: { marginBottom: 12 },
+  sectionTitle: { fontSize: 14, fontWeight: '600', color: '#d1d5db', marginBottom: 8 },
   card: { backgroundColor: '#1a1a2e', borderRadius: 12, padding: 12, marginBottom: 8, borderWidth: 1, borderColor: '#16213e' },
   cardDone: { opacity: 0.6 },
   cardRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
@@ -281,23 +245,21 @@ const styles = StyleSheet.create({
   badgeRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
   diffBadge: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6, borderWidth: 1 },
   diffText: { fontSize: 11, fontWeight: '600' },
-  kmText: { fontSize: 13, color: '#d1d5db' },
+  kmText: { fontSize: 12, color: '#9ca3af' },
   areaText: { fontSize: 12, color: '#9ca3af' },
   nearbyText: { fontSize: 12, color: '#6b7280', marginTop: 3 },
+  chevron: { color: '#6b7280', fontSize: 12 },
   detail: { marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#16213e' },
   detailTabs: { flexDirection: 'row', gap: 8, marginBottom: 12 },
   detailTab: { flex: 1, paddingVertical: 7, borderRadius: 8, alignItems: 'center', backgroundColor: '#0f0f1a', borderWidth: 1, borderColor: '#374151' },
   detailTabActive: { backgroundColor: '#16213e', borderColor: '#4ade80' },
   detailTabText: { fontSize: 13, color: '#9ca3af' },
   detailTabTextActive: { color: '#4ade80', fontWeight: '600' },
-  routeDesc: { fontSize: 13, color: '#d1d5db', lineHeight: 20, marginBottom: 10 },
-  detailLabel: { fontSize: 13, color: '#9ca3af', marginBottom: 10 },
-  mapsBtn: { backgroundColor: '#2563eb', borderRadius: 10, paddingVertical: 12, alignItems: 'center' },
+  detailLabel: { fontSize: 13, color: '#9ca3af', marginBottom: 8 },
+  mapsBtn: { backgroundColor: '#2563eb', borderRadius: 10, paddingVertical: 12, alignItems: 'center', marginTop: 4 },
   mapsBtnText: { color: '#fff', fontSize: 14, fontWeight: '600' },
   aiBox: { minHeight: 80 },
   aiLoading: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10 },
   aiLoadingText: { color: '#9ca3af', fontSize: 13 },
   aiText: { fontSize: 14, color: '#d1d5db', lineHeight: 22 },
-  emptyCard: { padding: 20, alignItems: 'center' },
-  emptyText: { color: '#6b7280', fontSize: 13 },
 });
