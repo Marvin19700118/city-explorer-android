@@ -1,59 +1,18 @@
 workflows:
 
-  # ─── iOS Production Build ──────────────────────────────────────────────────
-  ios-release:
-    name: iOS Release (App Store)
+  # ─── Build Only (no Apple account needed) ─────────────────────────────────
+  ios-build-check:
+    name: iOS Build Check
     max_build_duration: 60
     instance_type: mac_mini_m2
 
     environment:
       node: 22.15.0
       groups:
-        - app_store_credentials   # Apple API Key group
-        - google_services         # GOOGLE_MAPS_API_KEY, GEMINI_API_KEY
+        - google_services
       vars:
         EXPO_PUBLIC_GOOGLE_MAPS_API_KEY: $GOOGLE_MAPS_API_KEY
         EXPO_PUBLIC_GEMINI_API_KEY: $GEMINI_API_KEY
-        BUNDLE_ID: com.cityexplorer.app
-      ios_signing:
-        distribution_type: app_store
-        bundle_identifier: com.cityexplorer.app
-
-    scripts:
-      - name: Install dependencies
-        script: npm ci
-
-      - name: Set up EAS credentials
-        script: |
-          eas credentials:configure-build \
-            --platform ios \
-            --profile production \
-            --non-interactive
-
-      - name: Build iOS IPA
-        script: |
-          eas build \
-            --platform ios \
-            --profile production \
-            --non-interactive \
-            --output $CM_EXPORT_DIR/city-explorer.ipa
-
-    artifacts:
-      - $CM_EXPORT_DIR/*.ipa
-      - $HOME/Library/Developer/Xcode/DerivedData/**/Build/**/*.dSYM
-
-    publishing:
-      app_store_connect:
-        api_key: $APP_STORE_CONNECT_PRIVATE_KEY
-        key_id: $APP_STORE_CONNECT_KEY_IDENTIFIER
-        issuer_id: $APP_STORE_CONNECT_ISSUER_ID
-        submit_to_testflight: true
-
-  # ─── iOS TestFlight (Dev) ──────────────────────────────────────────────────
-  ios-testflight:
-    name: iOS TestFlight (Development)
-    max_build_duration: 60
-    instance_type: mac_mini_m2
 
     triggering:
       events:
@@ -61,6 +20,39 @@ workflows:
       branch_patterns:
         - pattern: main
           include: true
+
+    scripts:
+      - name: Install dependencies
+        script: npm ci
+
+      - name: Install EAS CLI
+        script: npm install -g eas-cli
+
+      - name: Type check
+        script: npx tsc --noEmit
+
+      - name: Expo prebuild (generates native iOS folder)
+        script: |
+          EXPO_PUBLIC_GOOGLE_MAPS_API_KEY=$GOOGLE_MAPS_API_KEY \
+          EXPO_PUBLIC_GEMINI_API_KEY=$GEMINI_API_KEY \
+          npx expo prebuild --platform ios --non-interactive
+
+    artifacts:
+      - ios/
+
+    publishing:
+      email:
+        recipients:
+          - marvin_hsu@asus.com
+        notify:
+          success: true
+          failure: true
+
+  # ─── iOS TestFlight (需要 Apple Developer 帳號後啟用) ───────────────────────
+  ios-testflight:
+    name: iOS TestFlight
+    max_build_duration: 60
+    instance_type: mac_mini_m2
 
     environment:
       node: 22.15.0
@@ -79,21 +71,38 @@ workflows:
       - name: Install dependencies
         script: npm ci
 
-      - name: Bump build number
+      - name: Install EAS CLI
+        script: npm install -g eas-cli
+
+      - name: Type check
+        script: npx tsc --noEmit
+
+      - name: Expo prebuild
         script: |
-          LATEST=$(app-store-connect get-latest-testflight-build-number "$BUNDLE_ID" 2>/dev/null || echo 0)
-          echo "EXPO_PUBLIC_BUILD_NUMBER=$((LATEST + 1))" >> $CM_ENV
+          EXPO_PUBLIC_GOOGLE_MAPS_API_KEY=$GOOGLE_MAPS_API_KEY \
+          EXPO_PUBLIC_GEMINI_API_KEY=$GEMINI_API_KEY \
+          npx expo prebuild --platform ios --non-interactive
 
       - name: Build iOS IPA
         script: |
-          eas build \
-            --platform ios \
-            --profile preview \
-            --non-interactive \
-            --output $CM_EXPORT_DIR/city-explorer.ipa
+          xcode-project use-profiles
+          cd ios
+          xcodebuild \
+            -workspace CityExplorer.xcworkspace \
+            -scheme CityExplorer \
+            -configuration Release \
+            -archivePath $CM_BUILD_DIR/CityExplorer.xcarchive \
+            archive | xcpretty
+
+      - name: Export IPA
+        script: |
+          xcode-project build-ipa \
+            --workspace ios/CityExplorer.xcworkspace \
+            --archive $CM_BUILD_DIR/CityExplorer.xcarchive
 
     artifacts:
-      - $CM_EXPORT_DIR/*.ipa
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
 
     publishing:
       app_store_connect:
