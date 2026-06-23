@@ -23,7 +23,7 @@ workflows:
 
     scripts:
       - name: Install dependencies
-        script: npm install
+        script: npm install --legacy-peer-deps
 
       - name: Install EAS CLI
         script: npm install -g eas-cli
@@ -69,7 +69,7 @@ workflows:
 
     scripts:
       - name: Install dependencies
-        script: npm install
+        script: npm install --legacy-peer-deps
 
       - name: Install EAS CLI
         script: npm install -g eas-cli
