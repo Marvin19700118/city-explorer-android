@@ -11,7 +11,7 @@
     },
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.cityexplorer.app",
+      "bundleIdentifier": "com.cityexplorers.app",
       "appleTeamId": "562J883QRC",
       "config": {
         "googleMapsApiKey": "$(EXPO_PUBLIC_GOOGLE_MAPS_API_KEY)"
@@ -29,7 +29,7 @@
         "backgroundColor": "#0f0f1a",
         "foregroundImage": "./assets/adaptive-icon.png"
       },
-      "package": "com.cityexplorer.app",
+      "package": "com.cityexplorers.app",
       "config": {
         "googleMaps": {
           "apiKey": "$(EXPO_PUBLIC_GOOGLE_MAPS_API_KEY)"
