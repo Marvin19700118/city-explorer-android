@@ -48,10 +48,10 @@ workflows:
           success: true
           failure: true
 
-  # ─── iOS TestFlight (需要 Apple Developer 帳號後啟用) ───────────────────────
+  # ─── iOS TestFlight ────────────────────────────────────────────────────────
   ios-testflight:
     name: iOS TestFlight
-    max_build_duration: 60
+    max_build_duration: 90
     instance_type: mac_mini_m2
 
     environment:
@@ -83,22 +83,30 @@ workflows:
           EXPO_PUBLIC_GEMINI_API_KEY=$GEMINI_API_KEY \
           npx expo prebuild --platform ios --non-interactive
 
+      - name: Set up code signing
+        script: |
+          xcode-project use-profiles --workspace ios/城市探索器.xcworkspace || \
+          xcode-project use-profiles --workspace ios/CityExplorer.xcworkspace || \
+          xcode-project use-profiles
+
       - name: Build iOS IPA
         script: |
-          xcode-project use-profiles
-          cd ios
+          WORKSPACE=$(find ios -name "*.xcworkspace" | head -1)
+          SCHEME=$(xcodebuild -list -workspace "$WORKSPACE" 2>/dev/null | grep -m1 "城市探索器\|CityExplorer\|city-explorer" | xargs)
+          echo "Using workspace: $WORKSPACE, scheme: $SCHEME"
           xcodebuild \
-            -workspace CityExplorer.xcworkspace \
-            -scheme CityExplorer \
+            -workspace "$WORKSPACE" \
+            -scheme "$SCHEME" \
             -configuration Release \
-            -archivePath $CM_BUILD_DIR/CityExplorer.xcarchive \
+            -archivePath $CM_BUILD_DIR/app.xcarchive \
             archive | xcpretty
 
       - name: Export IPA
         script: |
+          WORKSPACE=$(find ios -name "*.xcworkspace" | head -1)
           xcode-project build-ipa \
-            --workspace ios/CityExplorer.xcworkspace \
-            --archive $CM_BUILD_DIR/CityExplorer.xcarchive
+            --workspace "$WORKSPACE" \
+            --archive $CM_BUILD_DIR/app.xcarchive
 
     artifacts:
       - build/ios/ipa/*.ipa
