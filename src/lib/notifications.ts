@@ -6,8 +6,6 @@ Notifications.setNotificationHandler({
     shouldShowAlert: true,
     shouldPlaySound: true,
     shouldSetBadge: true,
-    shouldShowBanner: true,
-    shouldShowList: true,
   }),
 });
 
@@ -38,9 +36,10 @@ export async function scheduleDailyMorningNotification(): Promise<void> {
       data: { screen: 'Achievements' },
     },
     trigger: {
-      type: Notifications.SchedulableTriggerInputTypes.DAILY,
+      type: Notifications.SchedulableTriggerInputTypes.CALENDAR,
       hour: 8,
       minute: 0,
+      repeats: true,
     },
   });
 
@@ -52,9 +51,10 @@ export async function scheduleDailyMorningNotification(): Promise<void> {
       data: { screen: 'Achievements' },
     },
     trigger: {
-      type: Notifications.SchedulableTriggerInputTypes.DAILY,
+      type: Notifications.SchedulableTriggerInputTypes.CALENDAR,
       hour: 20,
       minute: 0,
+      repeats: true,
     },
   });
 }
