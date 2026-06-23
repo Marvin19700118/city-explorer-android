@@ -85,30 +85,48 @@ workflows:
 
       - name: Set up code signing
         script: |
-          xcode-project use-profiles --workspace ios/城市探索器.xcworkspace || \
-          xcode-project use-profiles --workspace ios/CityExplorer.xcworkspace || \
           xcode-project use-profiles
 
-      - name: Build iOS IPA
+      - name: Generate ExportOptions
+        script: |
+          cat > /tmp/ExportOptions.plist << 'EOF'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key>
+            <string>app-store</string>
+            <key>teamID</key>
+            <string>562J883QRC</string>
+            <key>uploadBitcode</key>
+            <false/>
+            <key>uploadSymbols</key>
+            <true/>
+          </dict>
+          </plist>
+          EOF
+
+      - name: Build and Export IPA
         script: |
           WORKSPACE=$(find ios -name "*.xcworkspace" | head -1)
-          SCHEME=$(xcodebuild -list -workspace "$WORKSPACE" 2>/dev/null | grep -m1 "城市探索器\|CityExplorer\|city-explorer" | xargs)
-          echo "Using workspace: $WORKSPACE, scheme: $SCHEME"
+          SCHEME=$(xcodebuild -list -workspace "$WORKSPACE" 2>/dev/null | awk '/Schemes/{found=1; next} found && NF{print $1; exit}')
+          echo "Workspace: $WORKSPACE"
+          echo "Scheme: $SCHEME"
           xcodebuild \
             -workspace "$WORKSPACE" \
             -scheme "$SCHEME" \
             -configuration Release \
-            -archivePath $CM_BUILD_DIR/app.xcarchive \
+            -archivePath "$CM_BUILD_DIR/app.xcarchive" \
+            -allowProvisioningUpdates \
             archive | xcpretty
-
-      - name: Export IPA
-        script: |
-          WORKSPACE=$(find ios -name "*.xcworkspace" | head -1)
-          xcode-project build-ipa \
-            --workspace "$WORKSPACE" \
-            --archive $CM_BUILD_DIR/app.xcarchive
+          xcodebuild \
+            -exportArchive \
+            -archivePath "$CM_BUILD_DIR/app.xcarchive" \
+            -exportOptionsPlist /tmp/ExportOptions.plist \
+            -exportPath "$CM_BUILD_DIR/ipa" | xcpretty
 
     artifacts:
+      - $CM_BUILD_DIR/ipa/*.ipa
       - build/ios/ipa/*.ipa
       - /tmp/xcodebuild_logs/*.log
 
