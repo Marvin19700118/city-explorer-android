@@ -14,7 +14,7 @@ module.exports = {
     ios: {
       supportsTablet: false,
       bundleIdentifier: 'com.cityexplorers.app',
-      buildNumber: '12',
+      buildNumber: '13',
       appleTeamId: '562J883QRC',
       config: {
         googleMapsApiKey: mapsKey,

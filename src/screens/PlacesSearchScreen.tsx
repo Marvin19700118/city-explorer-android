@@ -8,7 +8,7 @@ import * as Location from 'expo-location';
 import ChatbotModal from '../components/ChatbotModal';
 import AttractionInfoModal from '../components/AttractionInfoModal';
 
-const MAPS_KEY = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY ?? '';
+const PLACES_KEY = process.env.EXPO_PUBLIC_GOOGLE_PLACES_API_KEY ?? process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY ?? '';
 const GEMINI_KEY = process.env.EXPO_PUBLIC_GEMINI_API_KEY ?? '';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -62,9 +62,9 @@ function renderStars(rating?: number): string {
 // ─── API ──────────────────────────────────────────────────────────────────────
 
 async function searchNearby(lat: number, lng: number, type: string): Promise<PlaceResult[]> {
-  if (!MAPS_KEY) throw new Error('Google Maps API 金鑰未設定（EXPO_PUBLIC_GOOGLE_MAPS_API_KEY）');
+  if (!PLACES_KEY) throw new Error('Places API 金鑰未設定（EXPO_PUBLIC_GOOGLE_PLACES_API_KEY）');
   const url = `https://maps.googleapis.com/maps/api/place/nearbysearch/json` +
-    `?location=${lat},${lng}&radius=3000&type=${type}&language=zh-TW&key=${MAPS_KEY}`;
+    `?location=${lat},${lng}&radius=3000&type=${type}&language=zh-TW&key=${PLACES_KEY}`;
   const res = await fetch(url);
   const data = await res.json();
   if (data.status !== 'OK' && data.status !== 'ZERO_RESULTS') {
@@ -85,9 +85,9 @@ async function searchNearby(lat: number, lng: number, type: string): Promise<Pla
 }
 
 async function searchByText(query: string, lat?: number, lng?: number): Promise<PlaceResult[]> {
-  if (!MAPS_KEY) throw new Error('Google Maps API 金鑰未設定（EXPO_PUBLIC_GOOGLE_MAPS_API_KEY）');
+  if (!PLACES_KEY) throw new Error('Places API 金鑰未設定（EXPO_PUBLIC_GOOGLE_PLACES_API_KEY）');
   let url = `https://maps.googleapis.com/maps/api/place/textsearch/json` +
-    `?query=${encodeURIComponent(query)}&language=zh-TW&key=${MAPS_KEY}`;
+    `?query=${encodeURIComponent(query)}&language=zh-TW&key=${PLACES_KEY}`;
   if (lat && lng) url += `&location=${lat},${lng}&radius=50000`;
   const res = await fetch(url);
   const data = await res.json();
