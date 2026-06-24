@@ -82,7 +82,7 @@ async function searchNearby(lat: number, lng: number, type: string): Promise<Pla
   }));
 }
 
-async function searchText(query: string, lat?: number, lng?: number): Promise<PlaceResult[]> {
+async function searchByText(query: string, lat?: number, lng?: number): Promise<PlaceResult[]> {
   let url = `https://maps.googleapis.com/maps/api/place/textsearch/json` +
     `?query=${encodeURIComponent(query)}&language=zh-TW&key=${MAPS_KEY}`;
   if (lat && lng) url += `&location=${lat},${lng}&radius=50000`;
@@ -243,7 +243,7 @@ export default function PlacesSearchScreen() {
     inputRef.current?.blur();
     try {
       const loc = userLoc ?? await getUserLocation();
-      const res = await searchText(query, loc?.lat, loc?.lng);
+      const res = await searchByText(query, loc?.lat, loc?.lng);
       setResults(res);
     } catch (e: any) {
       setError(`Places API 錯誤：${e.message}`);
