@@ -10,10 +10,6 @@ workflows:
       node: 22.15.0
       groups:
         - google_services
-      vars:
-        EXPO_PUBLIC_GOOGLE_MAPS_API_KEY: $GOOGLE_MAPS_API_KEY
-        EXPO_PUBLIC_GOOGLE_PLACES_API_KEY: $GOOGLE_PLACES_API_KEY
-        EXPO_PUBLIC_GEMINI_API_KEY: $GEMINI_API_KEY
 
     triggering:
       events:
@@ -67,9 +63,6 @@ workflows:
         - app_store_credentials
         - google_services
       vars:
-        EXPO_PUBLIC_GOOGLE_MAPS_API_KEY: $GOOGLE_MAPS_API_KEY
-        EXPO_PUBLIC_GOOGLE_PLACES_API_KEY: $GOOGLE_PLACES_API_KEY
-        EXPO_PUBLIC_GEMINI_API_KEY: $GEMINI_API_KEY
         BUNDLE_ID: com.cityexplorers.app
       ios_signing:
         distribution_type: app_store
@@ -87,7 +80,10 @@ workflows:
           printf "EXPO_PUBLIC_GOOGLE_MAPS_API_KEY=%s\nEXPO_PUBLIC_GOOGLE_PLACES_API_KEY=%s\nEXPO_PUBLIC_GEMINI_API_KEY=%s\n" \
             "$GOOGLE_MAPS_API_KEY" "$GOOGLE_PLACES_API_KEY" "$GEMINI_API_KEY" > .env
           echo "=== .env written ==="
-          cat .env | sed 's/=.*/=***/'
+          echo "MAPS key length: ${#GOOGLE_MAPS_API_KEY}"
+          echo "PLACES key length: ${#GOOGLE_PLACES_API_KEY}"
+          echo "GEMINI key length: ${#GEMINI_API_KEY}"
+          echo "GEMINI key prefix: ${GEMINI_API_KEY:0:8}"
 
       - name: Type check
         script: npx tsc --noEmit
