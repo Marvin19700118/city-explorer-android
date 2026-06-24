@@ -83,6 +83,12 @@ workflows:
           EXPO_PUBLIC_GEMINI_API_KEY=$GEMINI_API_KEY \
           npx expo prebuild --platform ios --non-interactive
 
+      - name: Verify Google Maps API key injection
+        script: |
+          echo "=== Checking AppDelegate for GMSServices key ==="
+          grep -r "GMSServices\|googleMapsApiKey\|provideAPIKey" ios/ || echo "WARNING: GMSServices key not found in ios/"
+          echo "=== EXPO_PUBLIC_GOOGLE_MAPS_API_KEY is set: $([ -n "$EXPO_PUBLIC_GOOGLE_MAPS_API_KEY" ] && echo YES || echo NO) ==="
+
       - name: Install CocoaPods
         script: |
           cd ios && pod install
