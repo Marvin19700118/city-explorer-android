@@ -35,7 +35,7 @@ export default function AttractionInfoModal({ visible, attractionName, attractio
       const data = await generateAttractionInfo({ attractionName, attractionAddress });
       setResult(data);
     } catch (e: any) {
-      setError('無法載入景點資訊，請稍後再試。');
+      setError(`無法載入景點資訊：${e?.message ?? '未知錯誤'}`);
     } finally {
       setLoading(false);
     }

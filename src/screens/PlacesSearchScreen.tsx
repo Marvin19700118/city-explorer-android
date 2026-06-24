@@ -109,6 +109,7 @@ async function searchByText(query: string, lat?: number, lng?: number): Promise<
 }
 
 async function fetchAiIntro(name: string, address: string): Promise<string> {
+  if (!GEMINI_KEY) throw new Error('Gemini API 金鑰未設定（EXPO_PUBLIC_GEMINI_API_KEY）');
   const body = {
     system_instruction: { parts: [{ text: '你是台灣在地旅遊達人，用繁體中文介紹地點，語氣生動有趣，約100字。' }] },
     contents: [{ role: 'user', parts: [{ text: `請介紹「${name}」，地址：${address}` }] }],
@@ -118,6 +119,10 @@ async function fetchAiIntro(name: string, address: string): Promise<string> {
     `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${GEMINI_KEY}`,
     { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
   );
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Gemini API 錯誤 ${res.status}: ${errText}`);
+  }
   const data = await res.json();
   return data.candidates?.[0]?.content?.parts?.[0]?.text ?? '無法取得 AI 簡介';
 }
@@ -138,7 +143,7 @@ function PlaceCard({ place, onChat, onInfo }: {
     if (aiText || open) return;
     setAiLoading(true);
     try { setAiText(await fetchAiIntro(place.name, place.address)); }
-    catch { setAiText('AI 簡介載入失敗，請稍後再試。'); }
+    catch (e: any) { setAiText(`AI 簡介載入失敗：${e?.message ?? '未知錯誤'}`); }
     finally { setAiLoading(false); }
   }
 

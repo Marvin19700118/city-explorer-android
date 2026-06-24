@@ -8,6 +8,7 @@ const GOOGLE_MAPS_API_KEY = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY ?? '';
 const GEMINI_KEY = process.env.EXPO_PUBLIC_GEMINI_API_KEY ?? '';
 
 async function fetchLocationIntro(locationName: string): Promise<string> {
+  if (!GEMINI_KEY) throw new Error('Gemini API 金鑰未設定（EXPO_PUBLIC_GEMINI_API_KEY）');
   const body = {
     system_instruction: { parts: [{ text: '你是台灣在地導遊，用繁體中文介紹這個地方的歷史文化、特色景點與有趣小知識，語氣生動活潑，約150字。' }] },
     contents: [{ role: 'user', parts: [{ text: `請介紹「${locationName}」` }] }],
@@ -17,6 +18,10 @@ async function fetchLocationIntro(locationName: string): Promise<string> {
     `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${GEMINI_KEY}`,
     { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
   );
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Gemini API 錯誤 ${res.status}: ${errText}`);
+  }
   const data = await res.json();
   return data.candidates?.[0]?.content?.parts?.[0]?.text ?? '無法取得 AI 介紹';
 }
@@ -205,7 +210,7 @@ export default function MapScreen() {
     setShowIntro(true);
     setIntroLoading(true);
     try { setIntroText(await fetchLocationIntro(name)); }
-    catch { setIntroText('AI 介紹載入失敗，請稍後再試。'); }
+    catch (e: any) { setIntroText(`AI 介紹載入失敗：${e?.message ?? '未知錯誤'}`); }
     finally { setIntroLoading(false); }
   }
 
