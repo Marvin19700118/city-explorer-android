@@ -5,6 +5,8 @@ import {
 } from 'react-native';
 import { useGame } from '../context/GameContext';
 import { useI18n } from '../context/I18nContext';
+import { GOOGLE_MAPS_API_KEY, GOOGLE_PLACES_API_KEY, GEMINI_API_KEY } from '../lib/apiKeys';
+import Constants from 'expo-constants';
 import {
   requestNotificationPermission,
   scheduleDailyMorningNotification,
@@ -89,6 +91,21 @@ export default function SettingsScreen() {
           </View>
         </View>
 
+        {/* API Key 診斷 */}
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>🔑 API Key 診斷</Text>
+          {[
+            { label: 'Maps Key', value: GOOGLE_MAPS_API_KEY },
+            { label: 'Places Key', value: GOOGLE_PLACES_API_KEY },
+            { label: 'Gemini Key', value: GEMINI_API_KEY },
+            { label: 'extra.geminiApiKey', value: String(Constants.expoConfig?.extra?.geminiApiKey ?? '') },
+          ].map(({ label, value }) => (
+            <Text key={label} style={styles.diagRow}>
+              {label}: {value ? `${value.slice(0, 8)}... (${value.length}字)` : '❌ 空值'}
+            </Text>
+          ))}
+        </View>
+
         {/* App 版本 */}
         <Text style={styles.version}>City Explorer v1.0.0</Text>
       </ScrollView>
@@ -129,4 +146,5 @@ const styles = StyleSheet.create({
   goalBtnTextActive: { color: '#4ade80' },
 
   version: { textAlign: 'center', color: '#374151', fontSize: 12, marginTop: 16 },
+  diagRow: { fontSize: 11, color: '#9ca3af', fontFamily: 'monospace', marginTop: 4 },
 });
