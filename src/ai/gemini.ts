@@ -229,6 +229,26 @@ export async function generateAttractionInfo(
   });
 }
 
+// ─── Suggested Questions ─────────────────────────────────────────────────────
+
+export async function generateSuggestedQuestions(locationName: string): Promise<string[]> {
+  const text = await callGemini({
+    system: `你是台灣在地導遊 AI。根據使用者所在地點，產生 4 個遊客可能感興趣的問題。
+問題要簡短（10-20 字），涵蓋歷史、美食、景點、交通等不同面向。
+請只回傳 JSON 陣列，格式：["問題1","問題2","問題3","問題4"]`,
+    contents: [{ role: 'user', parts: [{ text: `地點：${locationName}` }] }],
+  });
+  try {
+    const start = text.indexOf('[');
+    const end = text.lastIndexOf(']');
+    if (start >= 0 && end > start) {
+      const arr = JSON.parse(text.slice(start, end + 1));
+      if (Array.isArray(arr)) return arr.slice(0, 4).map(String);
+    }
+  } catch (_) {}
+  return [];
+}
+
 // ─── Restaurant Description ────────────────────────────────────────────────────
 
 export async function generateRestaurantDescription(

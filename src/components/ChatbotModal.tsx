@@ -5,7 +5,7 @@ import {
   KeyboardAvoidingView, Platform, Image, Alert,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import { getChatbotResponse } from '../ai/gemini';
+import { getChatbotResponse, generateSuggestedQuestions } from '../ai/gemini';
 import { Message } from '../lib/types';
 
 type Props = {
@@ -19,7 +19,15 @@ export default function ChatbotModal({ visible, locationName, onClose }: Props) 
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [pendingPhoto, setPendingPhoto] = useState<string | null>(null);
+  const [suggestions, setSuggestions] = useState<string[]>([]);
   const scrollRef = useRef<ScrollView>(null);
+
+  React.useEffect(() => {
+    if (visible && locationName) {
+      setSuggestions([]);
+      generateSuggestedQuestions(locationName).then(setSuggestions).catch(() => {});
+    }
+  }, [visible, locationName]);
 
   async function pickPhoto() {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -52,8 +60,13 @@ export default function ChatbotModal({ visible, locationName, onClose }: Props) 
     }
   }
 
-  async function send() {
-    const query = input.trim();
+  async function sendText(text: string) {
+    setInput(text);
+    await send(text);
+  }
+
+  async function send(overrideQuery?: string) {
+    const query = (overrideQuery ?? input).trim();
     if ((!query && !pendingPhoto) || loading) return;
     const photo = pendingPhoto;
     setInput('');
@@ -65,6 +78,7 @@ export default function ChatbotModal({ visible, locationName, onClose }: Props) 
     };
     const newHistory = [...messages, userMsg];
     setMessages(newHistory);
+    setSuggestions([]);
 
     setLoading(true);
     try {
@@ -87,6 +101,7 @@ export default function ChatbotModal({ visible, locationName, onClose }: Props) 
     setMessages([]);
     setInput('');
     setPendingPhoto(null);
+    setSuggestions([]);
     onClose();
   }
 
@@ -120,6 +135,23 @@ export default function ChatbotModal({ visible, locationName, onClose }: Props) 
                 你好！我是你的在地導遊 AI。{'\n'}
                 關於「{locationName}」的歷史、美食、景點，{'\n'}都可以問我！也可以拍照讓我分析。
               </Text>
+              {suggestions.length > 0 && (
+                <View style={styles.suggestionsContainer}>
+                  <Text style={styles.suggestionsLabel}>你可能想問：</Text>
+                  {suggestions.map((q, i) => (
+                    <TouchableOpacity
+                      key={i}
+                      style={styles.suggestionChip}
+                      onPress={() => sendText(q)}
+                    >
+                      <Text style={styles.suggestionText}>{q}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              )}
+              {suggestions.length === 0 && (
+                <ActivityIndicator size="small" color="#4b5563" style={{ marginTop: 16 }} />
+              )}
             </View>
           )}
 
@@ -173,11 +205,11 @@ export default function ChatbotModal({ visible, locationName, onClose }: Props) 
             multiline
             maxLength={300}
             returnKeyType="send"
-            onSubmitEditing={send}
+            onSubmitEditing={() => send()}
           />
           <TouchableOpacity
             style={[styles.sendBtn, ((!input.trim() && !pendingPhoto) || loading) && styles.sendBtnDisabled]}
-            onPress={send}
+            onPress={() => send()}
             disabled={(!input.trim() && !pendingPhoto) || loading}
           >
             <Text style={styles.sendTxt}>送出</Text>
@@ -204,6 +236,14 @@ const styles = StyleSheet.create({
   emptyHint: { alignItems: 'center', paddingVertical: 32 },
   emptyEmoji: { fontSize: 40, marginBottom: 12 },
   emptyText: { fontSize: 14, color: '#9ca3af', textAlign: 'center', lineHeight: 22 },
+
+  suggestionsContainer: { marginTop: 20, width: '100%', gap: 8 },
+  suggestionsLabel: { fontSize: 12, color: '#6b7280', marginBottom: 4, textAlign: 'center' },
+  suggestionChip: {
+    backgroundColor: '#1e1e3a', borderRadius: 20, paddingHorizontal: 16, paddingVertical: 10,
+    borderWidth: 1, borderColor: '#4338ca',
+  },
+  suggestionText: { fontSize: 13, color: '#a5b4fc', textAlign: 'center' },
 
   bubble: { borderRadius: 12, padding: 12, marginBottom: 10, maxWidth: '85%' },
   aiBubble: { backgroundColor: '#1e1e3a', alignSelf: 'flex-start', borderWidth: 1, borderColor: '#2d2d50' },
