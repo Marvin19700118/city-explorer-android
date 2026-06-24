@@ -62,12 +62,13 @@ function renderStars(rating?: number): string {
 // ─── API ──────────────────────────────────────────────────────────────────────
 
 async function searchNearby(lat: number, lng: number, type: string): Promise<PlaceResult[]> {
+  if (!MAPS_KEY) throw new Error('Google Maps API 金鑰未設定（EXPO_PUBLIC_GOOGLE_MAPS_API_KEY）');
   const url = `https://maps.googleapis.com/maps/api/place/nearbysearch/json` +
     `?location=${lat},${lng}&radius=3000&type=${type}&language=zh-TW&key=${MAPS_KEY}`;
   const res = await fetch(url);
   const data = await res.json();
   if (data.status !== 'OK' && data.status !== 'ZERO_RESULTS') {
-    throw new Error(data.status);
+    throw new Error(`${data.status}${data.error_message ? ': ' + data.error_message : ''}`);
   }
   return (data.results ?? []).map((p: any) => ({
     placeId: p.place_id,
@@ -84,13 +85,14 @@ async function searchNearby(lat: number, lng: number, type: string): Promise<Pla
 }
 
 async function searchByText(query: string, lat?: number, lng?: number): Promise<PlaceResult[]> {
+  if (!MAPS_KEY) throw new Error('Google Maps API 金鑰未設定（EXPO_PUBLIC_GOOGLE_MAPS_API_KEY）');
   let url = `https://maps.googleapis.com/maps/api/place/textsearch/json` +
     `?query=${encodeURIComponent(query)}&language=zh-TW&key=${MAPS_KEY}`;
   if (lat && lng) url += `&location=${lat},${lng}&radius=50000`;
   const res = await fetch(url);
   const data = await res.json();
   if (data.status !== 'OK' && data.status !== 'ZERO_RESULTS') {
-    throw new Error(data.status);
+    throw new Error(`${data.status}${data.error_message ? ': ' + data.error_message : ''}`);
   }
   return (data.results ?? []).map((p: any) => ({
     placeId: p.place_id,
