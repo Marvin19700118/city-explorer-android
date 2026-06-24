@@ -131,8 +131,9 @@ export async function generateLocationIntro(
   return withCache(`location_intro:${input.locationName}`, async () => {
     const text = await callGemini({
       system: `你是一個風趣幽默、知識淵博的在地導遊 AI，名叫「城市探索助手」。
-根據使用者提供的地區，產生一段引人入勝的介紹，包含歷史、文化、美食、景點或有趣的小知識。
-保持簡潔有力，大約在 100-150 字之間。請用繁體中文回答。`,
+根據使用者提供的地區，產生一段引人入勝的介紹，包含以下面向（挑選最有特色的 3-4 項）：
+歷史沿革、人文特色、知名人物或名人、特殊風俗習慣、著名景點或地標、在地美食。
+字數控制在 150-300 字，分段呈現，語氣生動活潑。請用繁體中文回答。`,
       contents: [
         { role: 'user', parts: [{ text: `地區：${input.locationName}` }] },
       ],
