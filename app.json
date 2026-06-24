@@ -12,7 +12,7 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.cityexplorers.app",
-      "buildNumber": "3",
+      "buildNumber": "4",
       "appleTeamId": "562J883QRC",
       "config": {
         "googleMapsApiKey": "$(EXPO_PUBLIC_GOOGLE_MAPS_API_KEY)"
