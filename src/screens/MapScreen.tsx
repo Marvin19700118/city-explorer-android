@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, SafeAreaView, Alert } from 'react-native';
 import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from 'react-native-maps';
+import ChatbotModal from '../components/ChatbotModal';
 
 const GOOGLE_MAPS_API_KEY = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY ?? '';
 import * as Location from 'expo-location';
@@ -176,6 +177,7 @@ export default function MapScreen() {
   const [permissionGranted, setPermissionGranted] = useState(false);
   const [currentArea, setCurrentArea] = useState<CurrentArea | null>(null);
   const [nearbyPois, setNearbyPois] = useState<NearbyPoi[]>([]);
+  const [showChatbot, setShowChatbot] = useState(false);
 
   const locationSub = useRef<Location.LocationSubscription | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -420,6 +422,17 @@ export default function MapScreen() {
         <Text style={styles.centerBtnText}>⊕</Text>
       </TouchableOpacity>
 
+      {/* Chatbot FAB */}
+      <TouchableOpacity style={styles.chatBtn} onPress={() => setShowChatbot(true)}>
+        <Text style={styles.chatBtnText}>💬</Text>
+      </TouchableOpacity>
+
+      <ChatbotModal
+        visible={showChatbot}
+        locationName={currentArea ? `${currentArea.county}${currentArea.district}` : '目前位置'}
+        onClose={() => setShowChatbot(false)}
+      />
+
       {/* Record button */}
       <SafeAreaView style={styles.buttonArea}>
         <TouchableOpacity
@@ -462,7 +475,7 @@ const styles = StyleSheet.create({
   areaBadgeText: { color: '#d1d5db', fontSize: 12, fontWeight: '600' },
 
   centerBtn: {
-    position: 'absolute', bottom: 100, right: 16,
+    position: 'absolute', bottom: 155, right: 16,
     width: 48, height: 48, borderRadius: 24,
     backgroundColor: '#1a1a2eee', borderWidth: 1, borderColor: '#4ade8066',
     alignItems: 'center', justifyContent: 'center',
@@ -470,6 +483,14 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   centerBtnText: { fontSize: 26, color: '#4ade80', lineHeight: 30 },
+  chatBtn: {
+    position: 'absolute', bottom: 97, right: 16,
+    width: 48, height: 48, borderRadius: 24,
+    backgroundColor: '#818cf8', alignItems: 'center', justifyContent: 'center',
+    shadowColor: '#818cf8', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.5,
+    elevation: 4,
+  },
+  chatBtnText: { fontSize: 22 },
   buttonArea: {
     position: 'absolute', bottom: 20, left: 0, right: 0, alignItems: 'center',
   },
