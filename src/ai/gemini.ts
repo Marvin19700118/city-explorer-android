@@ -14,10 +14,13 @@ import {
   QuizQuestionSchema,
 } from '../lib/types';
 import { z } from 'zod';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const API_KEY = process.env.EXPO_PUBLIC_GEMINI_API_KEY ?? '';
 const BASE_URL = 'https://generativelanguage.googleapis.com/v1beta/models';
 const MODEL = 'gemini-2.5-flash';
+const REQUEST_TIMEOUT_MS = 20000;
+const CACHE_PREFIX = 'city_explorer_ai_cache:';
 
 type GeminiContent = {
   role: 'user' | 'model';
@@ -29,6 +32,10 @@ async function callGemini(params: {
   contents: GeminiContent[];
   schema?: z.ZodTypeAny;
 }): Promise<string> {
+  if (!API_KEY) {
+    throw new Error('Gemini API key is not configured.');
+  }
+
   const body: any = {
     system_instruction: { parts: [{ text: params.system }] },
     contents: params.contents,
@@ -42,14 +49,23 @@ async function callGemini(params: {
     body.generationConfig.responseMimeType = 'application/json';
   }
 
-  const res = await fetch(
-    `${BASE_URL}/${MODEL}:generateContent?key=${API_KEY}`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    }
-  );
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
+  let res: Response;
+  try {
+    res = await fetch(
+      `${BASE_URL}/${MODEL}:generateContent?key=${API_KEY}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: controller.signal,
+      }
+    );
+  } finally {
+    clearTimeout(timeout);
+  }
 
   if (!res.ok) {
     const err = await res.text();
@@ -61,10 +77,51 @@ async function callGemini(params: {
 }
 
 function parseJson<T>(text: string, schema: z.ZodType<T>): T {
-  // Strip markdown code fences if present
-  const clean = text.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
+  const stripped = text.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
+  const firstBrace = stripped.indexOf('{');
+  const lastBrace = stripped.lastIndexOf('}');
+  const clean = firstBrace >= 0 && lastBrace > firstBrace
+    ? stripped.slice(firstBrace, lastBrace + 1)
+    : stripped;
   const parsed = JSON.parse(clean);
   return schema.parse(parsed);
+}
+
+async function callGeminiJson<T>(params: {
+  system: string;
+  contents: GeminiContent[];
+  schema: z.ZodType<T>;
+}): Promise<T> {
+  const text = await callGemini(params);
+  try {
+    return parseJson(text, params.schema);
+  } catch (_) {
+    const retryText = await callGemini({
+      ...params,
+      contents: [
+        ...params.contents,
+        {
+          role: 'user',
+          parts: [{ text: '上一個回覆不是有效 JSON。請只回傳符合指定格式的 JSON，不要加任何說明。' }],
+        },
+      ],
+    });
+    return parseJson(retryText, params.schema);
+  }
+}
+
+async function withCache<T>(key: string, loader: () => Promise<T>): Promise<T> {
+  const cacheKey = `${CACHE_PREFIX}${key}`;
+  try {
+    const raw = await AsyncStorage.getItem(cacheKey);
+    if (raw) return JSON.parse(raw) as T;
+  } catch (_) {}
+
+  const result = await loader();
+  try {
+    await AsyncStorage.setItem(cacheKey, JSON.stringify(result));
+  } catch (_) {}
+  return result;
 }
 
 // ─── Location Introduction ────────────────────────────────────────────────────
@@ -72,16 +129,18 @@ function parseJson<T>(text: string, schema: z.ZodType<T>): T {
 export async function generateLocationIntro(
   input: GenerateLocationIntroInput
 ): Promise<GenerateLocationIntroOutput> {
-  const text = await callGemini({
-    system: `你是一個風趣幽默、知識淵博的在地導遊 AI，名叫「城市探索助手」。
+  return withCache(`location_intro:${input.locationName}`, async () => {
+    const text = await callGemini({
+      system: `你是一個風趣幽默、知識淵博的在地導遊 AI，名叫「城市探索助手」。
 根據使用者提供的地區，產生一段引人入勝的介紹，包含歷史、文化、美食、景點或有趣的小知識。
 保持簡潔有力，大約在 100-150 字之間。請用繁體中文回答。`,
-    contents: [
-      { role: 'user', parts: [{ text: `地區：${input.locationName}` }] },
-    ],
-  });
+      contents: [
+        { role: 'user', parts: [{ text: `地區：${input.locationName}` }] },
+      ],
+    });
 
-  return { introduction: text, audioDataUri: null };
+    return { introduction: text, audioDataUri: null };
+  });
 }
 
 // ─── Area Quiz ────────────────────────────────────────────────────────────────
@@ -95,14 +154,13 @@ export async function generateAreaQuiz(
   }
   prompt += `請以 JSON 格式回傳，格式為 { "quiz": [ { "question": "...", "answers": ["A","B","C","D"], "correctAnswerIndex": 0 }, ... ] }`;
 
-  const text = await callGemini({
+  const result = await callGeminiJson({
     system: `你是 AI 測驗產生器。根據地區描述，產生包含 3 個問題的選擇題測驗。
 每個問題應有 4 個可能答案，與該地區的歷史、文化或地標相關。請用繁體中文。`,
     contents: [{ role: 'user', parts: [{ text: prompt }] }],
     schema: GenerateAreaQuizOutputSchema,
   });
 
-  const result = parseJson(text, GenerateAreaQuizOutputSchema);
   result.quiz = result.quiz.slice(0, 3);
   return result;
 }
@@ -152,7 +210,8 @@ const AttractionOutputSchema = z.object({
 export async function generateAttractionInfo(
   input: GenerateAttractionInfoInput
 ): Promise<GenerateAttractionInfoOutput> {
-  const prompt = `景點名稱：「${input.attractionName}」
+  return withCache(`attraction:${input.attractionName}:${input.attractionAddress}`, async () => {
+    const prompt = `景點名稱：「${input.attractionName}」
 地址：「${input.attractionAddress}」
 
 請完成兩件事並以 JSON 格式回傳：
@@ -160,14 +219,14 @@ export async function generateAttractionInfo(
 2. quiz：3 個選擇題，每題有 4 個答案。
 格式：{ "introduction": "...", "quiz": [{ "question": "...", "answers": [...], "correctAnswerIndex": 0 }] }`;
 
-  const text = await callGemini({
-    system: `你是一位風趣幽默、知識淵博的在地導遊 AI。請用繁體中文。`,
-    contents: [{ role: 'user', parts: [{ text: prompt }] }],
-    schema: AttractionOutputSchema,
-  });
+    const result = await callGeminiJson({
+      system: `你是一位風趣幽默、知識淵博的在地導遊 AI。請用繁體中文。`,
+      contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      schema: AttractionOutputSchema,
+    });
 
-  const result = parseJson(text, AttractionOutputSchema);
-  return { ...result, audioDataUri: null };
+    return { ...result, audioDataUri: null };
+  });
 }
 
 // ─── Restaurant Description ────────────────────────────────────────────────────
@@ -175,17 +234,19 @@ export async function generateAttractionInfo(
 export async function generateRestaurantDescription(
   input: GenerateRestaurantDescriptionInput
 ): Promise<GenerateRestaurantDescriptionOutput> {
-  const text = await callGemini({
-    system: `你是美食部落客 AI，擅長用簡短吸睛的文字介紹餐廳。請用繁體中文，約 50-70 字。`,
-    contents: [
-      {
-        role: 'user',
-        parts: [{
-          text: `餐廳名稱：「${input.restaurantName}」\n地址：「${input.restaurantAddress}」\n請寫一段吸引人的簡短介紹。`,
-        }],
-      },
-    ],
-  });
+  return withCache(`restaurant:${input.restaurantName}:${input.restaurantAddress}`, async () => {
+    const text = await callGemini({
+      system: `你是美食部落客 AI，擅長用簡短吸睛的文字介紹餐廳。請用繁體中文，約 50-70 字。`,
+      contents: [
+        {
+          role: 'user',
+          parts: [{
+            text: `餐廳名稱：「${input.restaurantName}」\n地址：「${input.restaurantAddress}」\n請寫一段吸引人的簡短介紹。`,
+          }],
+        },
+      ],
+    });
 
-  return { description: text };
+    return { description: text };
+  });
 }

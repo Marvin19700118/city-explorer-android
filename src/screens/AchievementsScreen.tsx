@@ -72,7 +72,15 @@ function TaskCard({ task }: { task: DailyTask }) {
 }
 
 export default function AchievementsScreen() {
-  const { dailyTaskRecord, streak, getTotalXp, cityPoints } = useGame();
+  const {
+    dailyTaskRecord,
+    streak,
+    getTotalXp,
+    cityPoints,
+    taskXpTotal,
+    completedTrailIds,
+    exploredDistricts,
+  } = useGame();
   const { t } = useI18n();
   const totalXp = getTotalXp();
   const { stage, next, progress } = getPetStage(totalXp);
@@ -129,9 +137,27 @@ export default function AchievementsScreen() {
         ))}
 
         {/* 已探索地區 */}
-        {Object.keys(cityPoints).length > 0 && (
+        {(Object.keys(cityPoints).length > 0 || taskXpTotal > 0 || completedTrailIds.length > 0 || exploredDistricts.length > 0) && (
           <>
             <Text style={styles.sectionTitle}>探索足跡</Text>
+            {taskXpTotal > 0 && (
+              <View style={styles.districtRow}>
+                <Text style={styles.districtName}>每日任務獎勵</Text>
+                <Text style={styles.districtXp}>{taskXpTotal} XP</Text>
+              </View>
+            )}
+            {completedTrailIds.length > 0 && (
+              <View style={styles.districtRow}>
+                <Text style={styles.districtName}>已完成步道</Text>
+                <Text style={styles.districtXp}>{completedTrailIds.length} 條</Text>
+              </View>
+            )}
+            {exploredDistricts.length > 0 && (
+              <View style={styles.districtRow}>
+                <Text style={styles.districtName}>已探索行政區</Text>
+                <Text style={styles.districtXp}>{exploredDistricts.length} 區</Text>
+              </View>
+            )}
             {Object.entries(cityPoints).map(([key, pts]) => (
               <View key={key} style={styles.districtRow}>
                 <Text style={styles.districtName}>{key.replace('_', ' ')}</Text>

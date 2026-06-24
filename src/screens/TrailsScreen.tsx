@@ -4,10 +4,13 @@ import {
   TouchableOpacity, TextInput, Linking, ActivityIndicator, FlatList,
 } from 'react-native';
 import * as Location from 'expo-location';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useGame } from '../context/GameContext';
 import { TRAIL_ROUTES, TRAIL_CITIES, TrailRoute } from '../lib/trailRoutes';
 
 const API_KEY = process.env.EXPO_PUBLIC_GEMINI_API_KEY ?? '';
+const TRAIL_AI_CACHE_PREFIX = 'city_explorer_ai_cache:trail_intro:';
+const TRAIL_AI_TIMEOUT_MS = 20000;
 
 const DIFFICULTY_COLOR: Record<string, string> = {
   easy: '#4ade80',
@@ -27,17 +30,51 @@ function calcDistanceKm(lat1: number, lng1: number, lat2: number, lng2: number):
 }
 
 async function fetchTrailIntro(trail: TrailRoute): Promise<string> {
+  if (!API_KEY) {
+    return '尚未設定 Gemini API key，因此無法產生 AI 簡介。';
+  }
+
+  const cacheKey = `${TRAIL_AI_CACHE_PREFIX}${trail.id}`;
+  try {
+    const cached = await AsyncStorage.getItem(cacheKey);
+    if (cached) return cached;
+  } catch (_) {}
+
   const body = {
     system_instruction: { parts: [{ text: '你是台灣登山步道專家，用繁體中文介紹步道，語氣生動有趣，約150字。' }] },
     contents: [{ role: 'user', parts: [{ text: `請介紹「${trail.name}」（${trail.area}），難度：${trail.difficultyLabel}，所需時間：${trail.timeLabel}，類型：${trail.trailType}，入口：${trail.entrance}` }] }],
     generationConfig: { temperature: 0.8, maxOutputTokens: 512 },
   };
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${API_KEY}`,
-    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
-  );
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), TRAIL_AI_TIMEOUT_MS);
+  let res: Response;
+  try {
+    res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${API_KEY}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: controller.signal,
+      }
+    );
+  } finally {
+    clearTimeout(timeout);
+  }
+
+  if (!res.ok) return '無法取得 AI 簡介，請稍後再試。';
   const data = await res.json();
-  return data.candidates?.[0]?.content?.parts?.[0]?.text ?? '無法取得 AI 簡介';
+  const text = data.candidates?.[0]?.content?.parts?.[0]?.text ?? '無法取得 AI 簡介';
+  try {
+    await AsyncStorage.setItem(cacheKey, text);
+  } catch (_) {}
+  return text;
+}
+
+function getTrailMapsUrl(trail: TrailRoute): string {
+  const query = [trail.name, trail.entrance, trail.area].filter(Boolean).join(' ');
+  if (query) return `https://maps.google.com/?q=${encodeURIComponent(query)}`;
+  return `https://maps.google.com/?q=${trail.lat},${trail.lng}`;
 }
 
 function TrailCard({ trail, dist, done, onToggleDone }: {
@@ -94,7 +131,7 @@ function TrailCard({ trail, dist, done, onToggleDone }: {
               <Text style={styles.detailLabel}>📍 入口：{trail.entrance}</Text>
               <TouchableOpacity
                 style={styles.mapsBtn}
-                onPress={() => trail.mapsUrl ? Linking.openURL(trail.mapsUrl) : null}
+                onPress={() => Linking.openURL(getTrailMapsUrl(trail))}
               >
                 <Text style={styles.mapsBtnText}>📍 Google Maps 導航前往起點</Text>
               </TouchableOpacity>
@@ -114,12 +151,11 @@ function TrailCard({ trail, dist, done, onToggleDone }: {
 }
 
 export default function TrailsScreen() {
-  const { trips } = useGame();
+  const { trips, completedTrailIds, completeTrail } = useGame();
   const [userLat, setUserLat] = useState<number | null>(null);
   const [userLng, setUserLng] = useState<number | null>(null);
   const [search, setSearch] = useState('');
   const [selectedCity, setSelectedCity] = useState('全部');
-  const [completedIds, setCompletedIds] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     Location.getCurrentPositionAsync({}).then(loc => {
@@ -142,9 +178,10 @@ export default function TrailsScreen() {
   }, [search, selectedCity, userLat, userLng]);
 
   const totalWalkedKm = trips.reduce((sum, t) => sum + t.distance, 0);
+  const completedIdSet = useMemo(() => new Set(completedTrailIds), [completedTrailIds]);
 
   function toggleComplete(id: string) {
-    setCompletedIds(prev => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
+    completeTrail(id, !completedIdSet.has(id));
   }
 
   return (
@@ -154,7 +191,7 @@ export default function TrailsScreen() {
         <Text style={styles.title}>🏔️ 步道管理</Text>
         <View style={styles.statsRow}>
           <View style={styles.statBox}><Text style={styles.statNum}>{TRAIL_ROUTES.length}</Text><Text style={styles.statLbl}>步道</Text></View>
-          <View style={styles.statBox}><Text style={styles.statNum}>{completedIds.size}</Text><Text style={styles.statLbl}>已完成</Text></View>
+          <View style={styles.statBox}><Text style={styles.statNum}>{completedTrailIds.length}</Text><Text style={styles.statLbl}>已完成</Text></View>
           <View style={styles.statBox}><Text style={styles.statNum}>{totalWalkedKm.toFixed(1)}</Text><Text style={styles.statLbl}>已走 km</Text></View>
         </View>
         <TextInput
@@ -194,7 +231,7 @@ export default function TrailsScreen() {
           const dist = userLat !== null && userLng !== null
             ? calcDistanceKm(userLat, userLng, item.lat, item.lng)
             : null;
-          return <TrailCard trail={item} dist={dist} done={completedIds.has(item.id)} onToggleDone={() => toggleComplete(item.id)} />;
+          return <TrailCard trail={item} dist={dist} done={completedIdSet.has(item.id)} onToggleDone={() => toggleComplete(item.id)} />;
         }}
         ListHeaderComponent={
           trips.length > 0 ? (
@@ -203,7 +240,10 @@ export default function TrailsScreen() {
               {trips.map(trip => (
                 <View key={trip.id} style={styles.card}>
                   <Text style={styles.trailName}>散步紀錄 {trip.date}</Text>
-                  <Text style={styles.areaText}>{trip.distance.toFixed(1)} km</Text>
+                  <Text style={styles.areaText}>
+                    {trip.distance.toFixed(1)} km
+                    {trip.county && trip.district ? ` · ${trip.county}${trip.district}` : ''}
+                  </Text>
                 </View>
               ))}
             </View>

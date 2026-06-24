@@ -64,6 +64,8 @@ export type Trip = {
   path: LatLng[];
   startTime: string | null;
   endTime: string | null;
+  county?: string;
+  district?: string;
   elevationGainM?: number;
   trailId?: string;
   activityType?: ActivityType;
@@ -87,10 +89,16 @@ export type CurrentArea = {
 };
 
 export type GameSaveData = {
+  version: number;
   pois: PointOfInterest[];
   trips: Trip[];
+  trails: Trail[];
   cityPoints: CityPoints;
   settings: Settings;
+  completedTrailIds: string[];
+  exploredDistricts: string[];
+  taskXpTotal: number;
+  dailyTaskRecord?: DailyTaskRecord;
   lastUpdated: string;
 };
 

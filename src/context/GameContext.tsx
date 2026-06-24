@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
+import React, { createContext, useContext, useState, useCallback, useEffect, useRef } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   PointOfInterest,
@@ -8,6 +8,7 @@ import {
   Trail,
   DailyTaskRecord,
   TaskType,
+  GameSaveData,
 } from '../lib/types';
 import { DailyStats, Streak, getTodayString, updateStreak } from '../lib/dailyStats';
 import { createTodayRecord, updateTaskProgress } from '../lib/dailyTasks';
@@ -18,6 +19,12 @@ import {
 } from '../lib/notifications';
 
 const STORAGE_KEY = 'city_explorer_game_data';
+const SAVE_VERSION = 2;
+
+type PersistedGameData = Partial<GameSaveData> & {
+  dailyStats?: DailyStats;
+  streak?: Streak;
+};
 
 interface GameContextType {
   // Core data
@@ -29,6 +36,9 @@ interface GameContextType {
   dailyStats: DailyStats;
   streak: Streak;
   dailyTaskRecord: DailyTaskRecord | null;
+  completedTrailIds: string[];
+  exploredDistricts: string[];
+  taskXpTotal: number;
 
   // Actions
   discoverPoi: (poi: PointOfInterest) => void;
@@ -38,6 +48,8 @@ interface GameContextType {
   updateDailyDistance: (km: number) => void;
   updateDailySteps: (steps: number) => void;
   progressTask: (type: TaskType, value: number) => void;
+  completeTrail: (trailId: string, completed?: boolean) => void;
+  visitDistrict: (county: string, district: string) => void;
   getTotalXp: () => number;
 }
 
@@ -48,6 +60,28 @@ const defaultSettings: Settings = {
   language: 'zh',
 };
 
+function createDefaultDailyStats(goalKm = defaultSettings.dailyGoalKm): DailyStats {
+  return {
+    date: getTodayString(),
+    distance: 0,
+    goalKm,
+    steps: 0,
+  };
+}
+
+function getDistrictKey(county: string, district: string): string {
+  return `${county}_${district}`;
+}
+
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every(item => typeof item === 'string');
+}
+
+function ensureTodayRecord(record: DailyTaskRecord | null): DailyTaskRecord {
+  const today = getTodayString();
+  return record?.date === today ? record : createTodayRecord(today);
+}
+
 const GameContext = createContext<GameContextType | null>(null);
 
 export const GameProvider = ({ children }: { children: React.ReactNode }) => {
@@ -56,67 +90,160 @@ export const GameProvider = ({ children }: { children: React.ReactNode }) => {
   const [trails, setTrails] = useState<Trail[]>([]);
   const [cityPoints, setCityPoints] = useState<CityPoints>({});
   const [settings, setSettings] = useState<Settings>(defaultSettings);
-  const [dailyStats, setDailyStats] = useState<DailyStats>({
-    date: getTodayString(),
-    distance: 0,
-    goalKm: 3,
-    steps: 0,
-  });
+  const [dailyStats, setDailyStats] = useState<DailyStats>(createDefaultDailyStats());
   const [streak, setStreak] = useState<Streak>({ lastWalkDate: '', count: 0 });
   const [dailyTaskRecord, setDailyTaskRecord] = useState<DailyTaskRecord | null>(null);
+  const [completedTrailIds, setCompletedTrailIds] = useState<string[]>([]);
+  const [exploredDistricts, setExploredDistricts] = useState<string[]>([]);
+  const [taskXpTotal, setTaskXpTotal] = useState(0);
+  const [hydrated, setHydrated] = useState(false);
+  const openAppTaskDates = useRef<Set<string>>(new Set());
+
+  const persist = useCallback(async (patch: PersistedGameData) => {
+    let existing: Record<string, unknown> = {};
+    try {
+      const current = await AsyncStorage.getItem(STORAGE_KEY);
+      existing = current ? JSON.parse(current) : {};
+    } catch (_) {
+      existing = {};
+    }
+
+    await AsyncStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        ...existing,
+        ...patch,
+        version: SAVE_VERSION,
+        lastUpdated: new Date().toISOString(),
+      })
+    );
+  }, []);
 
   // Load persisted data on mount
   useEffect(() => {
-    AsyncStorage.getItem(STORAGE_KEY).then(raw => {
-      if (!raw) return;
-      try {
-        const saved = JSON.parse(raw);
-        if (saved.pois) setPois(saved.pois);
-        if (saved.trips) setTrips(saved.trips);
-        if (saved.trails) setTrails(saved.trails);
-        if (saved.cityPoints) setCityPoints(saved.cityPoints);
-        if (saved.settings) setSettings({ ...defaultSettings, ...saved.settings });
-        if (saved.streak) setStreak(saved.streak);
+    let active = true;
 
-        const today = getTodayString();
-        if (saved.dailyStats?.date === today) {
-          setDailyStats(saved.dailyStats);
-        }
-        if (saved.dailyTaskRecord?.date === today) {
-          setDailyTaskRecord(saved.dailyTaskRecord);
-        } else {
-          setDailyTaskRecord(createTodayRecord());
-        }
-      } catch (_) {}
-    });
+    AsyncStorage.getItem(STORAGE_KEY)
+      .then(raw => {
+        if (!active || !raw) return;
+        try {
+          const saved = JSON.parse(raw) as PersistedGameData;
+          const today = getTodayString();
+          const loadedSettings = saved.settings
+            ? { ...defaultSettings, ...saved.settings }
+            : defaultSettings;
+
+          if (Array.isArray(saved.pois)) setPois(saved.pois);
+          if (Array.isArray(saved.trips)) setTrips(saved.trips);
+          if (Array.isArray(saved.trails)) setTrails(saved.trails);
+          if (saved.cityPoints) setCityPoints(saved.cityPoints);
+          setSettings(loadedSettings);
+          if (saved.streak) setStreak(saved.streak);
+          if (isStringArray(saved.completedTrailIds)) setCompletedTrailIds(saved.completedTrailIds);
+          if (isStringArray(saved.exploredDistricts)) setExploredDistricts(saved.exploredDistricts);
+          if (typeof saved.taskXpTotal === 'number') setTaskXpTotal(saved.taskXpTotal);
+
+          if (saved.dailyStats?.date === today) {
+            setDailyStats({ ...saved.dailyStats, goalKm: loadedSettings.dailyGoalKm });
+          } else {
+            setDailyStats(createDefaultDailyStats(loadedSettings.dailyGoalKm));
+          }
+
+          if (saved.dailyTaskRecord?.date === today) {
+            setDailyTaskRecord(saved.dailyTaskRecord);
+          } else {
+            setDailyTaskRecord(createTodayRecord(today));
+          }
+        } catch (_) {}
+      })
+      .finally(() => {
+        if (active) setHydrated(true);
+      });
+
+    return () => {
+      active = false;
+    };
   }, []);
 
-  // Initialize today's task record if missing
+  // Initialize today's task record if missing after storage hydration.
   useEffect(() => {
-    if (!dailyTaskRecord) {
-      setDailyTaskRecord(createTodayRecord());
-    }
-  }, [dailyTaskRecord]);
+    if (!hydrated || dailyTaskRecord) return;
+    const record = createTodayRecord(getTodayString());
+    setDailyTaskRecord(record);
+    persist({ dailyTaskRecord: record });
+  }, [hydrated, dailyTaskRecord, persist]);
 
-  const persist = useCallback(async (patch: object) => {
-    const current = await AsyncStorage.getItem(STORAGE_KEY);
-    const existing = current ? JSON.parse(current) : {};
-    await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify({ ...existing, ...patch }));
-  }, []);
+  const progressTask = useCallback((type: TaskType, value: number) => {
+    setDailyTaskRecord(prev => {
+      const record = ensureTodayRecord(prev);
+      const completedBefore = new Set(record.tasks.filter(task => task.completed).map(task => task.id));
+      const updated = updateTaskProgress(record, type, value);
+      const newlyCompleted = updated.tasks.filter(
+        task => task.completed && !completedBefore.has(task.id)
+      );
+      const xpDelta = newlyCompleted.reduce((sum, task) => sum + task.xpReward, 0);
 
-  const getTotalXp = useCallback((): number => {
-    return Object.values(cityPoints).reduce((sum, pts) => sum + pts, 0);
-  }, [cityPoints]);
+      if (newlyCompleted.length > 0) {
+        newlyCompleted.forEach(task => {
+          sendTaskCompletedNotification(task.title, task.xpReward);
+        });
 
-  const discoverPoi = useCallback((poi: PointOfInterest) => {
-    setPois(prev => {
-      const updated = prev.find(p => p.id === poi.id)
-        ? prev.map(p => p.id === poi.id ? { ...p, discovered: true } : p)
-        : [...prev, { ...poi, discovered: true }];
-      persist({ pois: updated });
+        setTaskXpTotal(prevXp => {
+          const nextXp = prevXp + xpDelta;
+          persist({ taskXpTotal: nextXp });
+          return nextXp;
+        });
+      }
+
+      if (updated.allCompleted && !record.allCompleted) {
+        sendAllTasksCompletedNotification();
+      }
+
+      persist({ dailyTaskRecord: updated });
       return updated;
     });
   }, [persist]);
+
+  // Opening the app is itself a daily task. Run it once per hydrated date.
+  useEffect(() => {
+    if (!hydrated || !dailyTaskRecord) return;
+    if (openAppTaskDates.current.has(dailyTaskRecord.date)) return;
+    openAppTaskDates.current.add(dailyTaskRecord.date);
+    progressTask('open_app', 1);
+  }, [hydrated, dailyTaskRecord?.date, progressTask]);
+
+  const getTotalXp = useCallback((): number => {
+    const locationXp = Object.values(cityPoints).reduce((sum, pts) => sum + pts, 0);
+    return locationXp + taskXpTotal;
+  }, [cityPoints, taskXpTotal]);
+
+  const visitDistrict = useCallback((county: string, district: string) => {
+    if (!county || !district) return;
+    const key = getDistrictKey(county, district);
+    if (exploredDistricts.includes(key)) return;
+
+    const updated = [...exploredDistricts, key];
+    setExploredDistricts(updated);
+    persist({ exploredDistricts: updated });
+    progressTask('explore_district', 1);
+  }, [exploredDistricts, persist, progressTask]);
+
+  const discoverPoi = useCallback((poi: PointOfInterest) => {
+    const existing = pois.find(p => p.id === poi.id);
+    const newlyDiscovered = !existing?.discovered;
+    const nextPoi = { ...poi, discovered: true };
+    const updated = existing
+      ? pois.map(p => p.id === poi.id ? { ...p, ...nextPoi } : p)
+      : [...pois, nextPoi];
+
+    setPois(updated);
+    persist({ pois: updated });
+
+    if (newlyDiscovered) {
+      progressTask('discover_poi', 1);
+      visitDistrict(poi.county, poi.district);
+    }
+  }, [pois, persist, progressTask, visitDistrict]);
 
   const addTrip = useCallback((trip: Trip) => {
     setTrips(prev => {
@@ -127,7 +254,7 @@ export const GameProvider = ({ children }: { children: React.ReactNode }) => {
   }, [persist]);
 
   const addCityPoints = useCallback((county: string, district: string, points: number) => {
-    const key = `${county}_${district}`;
+    const key = getDistrictKey(county, district);
     setCityPoints(prev => {
       const updated = { ...prev, [key]: (prev[key] || 0) + points };
       persist({ cityPoints: updated });
@@ -136,25 +263,34 @@ export const GameProvider = ({ children }: { children: React.ReactNode }) => {
   }, [persist]);
 
   const updateSettings = useCallback((patch: Partial<Settings>) => {
-    setSettings(prev => {
-      const updated = { ...prev, ...patch };
-      persist({ settings: updated });
-      return updated;
-    });
-  }, [persist]);
+    const updated = { ...settings, ...patch };
+    setSettings(updated);
+    persist({ settings: updated });
+
+    if (patch.dailyGoalKm !== undefined) {
+      setDailyStats(prev => {
+        const next = { ...prev, goalKm: patch.dailyGoalKm ?? prev.goalKm };
+        persist({ dailyStats: next });
+        return next;
+      });
+    }
+  }, [persist, settings]);
 
   const updateDailyDistance = useCallback((km: number) => {
     const today = getTodayString();
     setDailyStats(prev => {
-      const reset = prev.date !== today
-        ? { date: today, distance: 0, goalKm: settings.dailyGoalKm, steps: prev.steps }
-        : prev;
-      const updated = { ...reset, distance: Math.max(reset.distance, km) };
+      const base = prev.date === today
+        ? prev
+        : { date: today, distance: 0, goalKm: settings.dailyGoalKm, steps: 0 };
+      const updated = {
+        ...base,
+        distance: Math.max(base.distance, km),
+        goalKm: settings.dailyGoalKm,
+      };
       persist({ dailyStats: updated });
       return updated;
     });
 
-    // Update streak
     setStreak(prev => {
       const updated = updateStreak(prev, today);
       if (updated.count !== prev.count) {
@@ -164,46 +300,50 @@ export const GameProvider = ({ children }: { children: React.ReactNode }) => {
       return updated;
     });
 
-    // Progress walk_distance task
     progressTask('walk_distance', km);
-  }, [settings.dailyGoalKm, persist]);
+  }, [settings.dailyGoalKm, persist, progressTask]);
 
   const updateDailySteps = useCallback((steps: number) => {
+    const today = getTodayString();
     setDailyStats(prev => {
-      const updated = { ...prev, steps: Math.max(prev.steps, steps) };
+      const base = prev.date === today
+        ? prev
+        : { date: today, distance: 0, goalKm: settings.dailyGoalKm, steps: 0 };
+      const updated = { ...base, steps: Math.max(base.steps, steps) };
       persist({ dailyStats: updated });
       return updated;
     });
     progressTask('walk_steps', steps);
-  }, [persist]);
+  }, [settings.dailyGoalKm, persist, progressTask]);
 
-  const progressTask = useCallback((type: TaskType, value: number) => {
-    setDailyTaskRecord(prev => {
-      if (!prev) return prev;
-      const before = prev.tasks.find(t => t.type === type && !t.completed);
-      const updated = updateTaskProgress(prev, type, value);
-      const after = updated.tasks.find(t => t.type === type);
+  const completeTrail = useCallback((trailId: string, completed = true) => {
+    if (!trailId) return;
+    const hasTrail = completedTrailIds.includes(trailId);
 
-      // Fire notification if task just completed
-      if (before && !before.completed && after?.completed) {
-        sendTaskCompletedNotification(after.title, after.xpReward);
-      }
-      if (updated.allCompleted && !prev.allCompleted) {
-        sendAllTasksCompletedNotification();
-      }
+    if (completed && !hasTrail) {
+      const updated = [...completedTrailIds, trailId];
+      setCompletedTrailIds(updated);
+      persist({ completedTrailIds: updated });
+      progressTask('complete_trail', 1);
+      return;
+    }
 
-      persist({ dailyTaskRecord: updated });
-      return updated;
-    });
-  }, [persist]);
+    if (!completed && hasTrail) {
+      const updated = completedTrailIds.filter(id => id !== trailId);
+      setCompletedTrailIds(updated);
+      persist({ completedTrailIds: updated });
+    }
+  }, [completedTrailIds, persist, progressTask]);
 
   return (
     <GameContext.Provider value={{
       pois, trips, trails, cityPoints, settings,
       dailyStats, streak, dailyTaskRecord,
+      completedTrailIds, exploredDistricts, taskXpTotal,
       discoverPoi, addTrip, addCityPoints,
       updateSettings, updateDailyDistance,
-      updateDailySteps, progressTask, getTotalXp,
+      updateDailySteps, progressTask, completeTrail,
+      visitDistrict, getTotalXp,
     }}>
       {children}
     </GameContext.Provider>

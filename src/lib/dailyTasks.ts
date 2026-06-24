@@ -122,9 +122,9 @@ function pickRandom<T>(arr: T[]): T {
   return arr[Math.floor(Math.random() * arr.length)];
 }
 
-function templateToTask(template: TaskTemplate, index: number): DailyTask {
+function templateToTask(template: TaskTemplate, index: number, date = getTodayString()): DailyTask {
   return {
-    id: `task_${getTodayString()}_${index}`,
+    id: `task_${date}_${index}`,
     type: template.type,
     difficulty: template.difficulty,
     title: template.titleZh,
@@ -136,22 +136,22 @@ function templateToTask(template: TaskTemplate, index: number): DailyTask {
   };
 }
 
-export function generateDailyTasks(): DailyTask[] {
+export function generateDailyTasks(date = getTodayString()): DailyTask[] {
   const easy = TASK_TEMPLATES.filter(t => t.difficulty === 'easy');
   const normal = TASK_TEMPLATES.filter(t => t.difficulty === 'normal');
   const hard = TASK_TEMPLATES.filter(t => t.difficulty === 'hard');
 
   return [
-    templateToTask(pickRandom(easy), 0),
-    templateToTask(pickRandom(normal), 1),
-    templateToTask(pickRandom(hard), 2),
+    templateToTask(pickRandom(easy), 0, date),
+    templateToTask(pickRandom(normal), 1, date),
+    templateToTask(pickRandom(hard), 2, date),
   ];
 }
 
-export function createTodayRecord(): DailyTaskRecord {
+export function createTodayRecord(date = getTodayString()): DailyTaskRecord {
   return {
-    date: getTodayString(),
-    tasks: generateDailyTasks(),
+    date,
+    tasks: generateDailyTasks(date),
     allCompleted: false,
     xpEarned: 0,
   };

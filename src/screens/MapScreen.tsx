@@ -1,16 +1,134 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, SafeAreaView, Alert } from 'react-native';
-import MapView, { Polyline, PROVIDER_GOOGLE } from 'react-native-maps';
+import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from 'react-native-maps';
 
 const GOOGLE_MAPS_API_KEY = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY ?? '';
 import * as Location from 'expo-location';
 import { useGame } from '../context/GameContext';
 import { useI18n } from '../context/I18nContext';
-import { LatLng } from '../lib/types';
+import { CurrentArea, LatLng } from '../lib/types';
+import { getTodayString } from '../lib/dailyStats';
+import { DISCOVERY_RADIUS_KM, NearbyPoi, getNearbyPois } from '../lib/poiData';
+
+type MapCoordinate = { latitude: number; longitude: number };
+type PathSegment = {
+  key: string;
+  coordinates: MapCoordinate[];
+  strokeColor: string;
+  strokeWidth: number;
+};
+
+const CURRENT_PATH_PALETTE = ['#22d3ee', '#4ade80', '#facc15'];
+const HISTORY_PATH_PALETTE = ['#818cf8', '#22d3ee', '#4ade80'];
+const MAX_CURRENT_PATH_SEGMENTS = 240;
+const MAX_HISTORY_PATH_SEGMENTS = 80;
+const MAX_VISIBLE_HISTORY_TRIPS = 80;
+
+function formatAddress(address: Location.LocationGeocodedAddress): string {
+  return [
+    address.region,
+    address.city,
+    address.district,
+    address.street,
+    address.name,
+  ].filter(Boolean).join('');
+}
+
+function toCurrentArea(address: Location.LocationGeocodedAddress): CurrentArea | null {
+  const county = address.city || address.region;
+  const district = address.district || address.subregion || address.name;
+  if (!county || !district) return null;
+
+  return {
+    city: county,
+    county,
+    district,
+    fullAddress: formatAddress(address) || `${county}${district}`,
+  };
+}
+
+async function resolveCurrentArea(point: LatLng): Promise<CurrentArea | null> {
+  const addresses = await Location.reverseGeocodeAsync({
+    latitude: point.lat,
+    longitude: point.lng,
+  });
+  return addresses[0] ? toCurrentArea(addresses[0]) : null;
+}
+
+function toMapCoordinate(point: LatLng): MapCoordinate {
+  return { latitude: point.lat, longitude: point.lng };
+}
+
+function hexToRgb(hex: string) {
+  const clean = hex.replace('#', '');
+  const value = Number.parseInt(clean, 16);
+  return {
+    r: (value >> 16) & 255,
+    g: (value >> 8) & 255,
+    b: value & 255,
+  };
+}
+
+function interpolateColor(startHex: string, endHex: string, amount: number, opacity: number): string {
+  const start = hexToRgb(startHex);
+  const end = hexToRgb(endHex);
+  const r = Math.round(start.r + (end.r - start.r) * amount);
+  const g = Math.round(start.g + (end.g - start.g) * amount);
+  const b = Math.round(start.b + (end.b - start.b) * amount);
+  return `rgba(${r}, ${g}, ${b}, ${opacity})`;
+}
+
+function getGradientColor(palette: string[], progress: number, opacity: number): string {
+  if (palette.length === 1) return interpolateColor(palette[0], palette[0], 0, opacity);
+
+  const clamped = Math.max(0, Math.min(1, progress));
+  const scaled = clamped * (palette.length - 1);
+  const startIndex = Math.min(Math.floor(scaled), palette.length - 2);
+  const endIndex = startIndex + 1;
+  return interpolateColor(palette[startIndex], palette[endIndex], scaled - startIndex, opacity);
+}
+
+function buildGradientSegments(params: {
+  path: LatLng[];
+  keyPrefix: string;
+  palette: string[];
+  opacity: number;
+  strokeWidth: number;
+  maxSegments: number;
+}): PathSegment[] {
+  const { path, keyPrefix, palette, opacity, strokeWidth, maxSegments } = params;
+  if (path.length < 2) return [];
+
+  const pointStep = Math.max(1, Math.ceil((path.length - 1) / maxSegments));
+  const segments: PathSegment[] = [];
+
+  for (let startIndex = 0; startIndex < path.length - 1; startIndex += pointStep) {
+    const endIndex = Math.min(startIndex + pointStep, path.length - 1);
+    const coordinates = path.slice(startIndex, endIndex + 1).map(toMapCoordinate);
+    if (coordinates.length < 2) continue;
+
+    segments.push({
+      key: `${keyPrefix}_${startIndex}_${endIndex}`,
+      coordinates,
+      strokeColor: getGradientColor(palette, startIndex / Math.max(1, path.length - 2), opacity),
+      strokeWidth,
+    });
+  }
+
+  return segments;
+}
 
 export default function MapScreen() {
   const { t } = useI18n();
-  const { updateDailyDistance, addCityPoints, addTrip } = useGame();
+  const {
+    pois,
+    trips,
+    discoverPoi,
+    updateDailyDistance,
+    addCityPoints,
+    addTrip,
+    visitDistrict,
+  } = useGame();
 
   const [location, setLocation] = useState<Location.LocationObject | null>(null);
   const [isRecording, setIsRecording] = useState(false);
@@ -18,10 +136,40 @@ export default function MapScreen() {
   const [distanceKm, setDistanceKm] = useState(0);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [permissionGranted, setPermissionGranted] = useState(false);
+  const [currentArea, setCurrentArea] = useState<CurrentArea | null>(null);
+  const [nearbyPois, setNearbyPois] = useState<NearbyPoi[]>([]);
 
   const locationSub = useRef<Location.LocationSubscription | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const startTimeRef = useRef<string | null>(null);
+
+  const historicalPathSegments = useMemo(() => {
+    return trips
+      .filter(trip => trip.path.length > 1)
+      .slice(-MAX_VISIBLE_HISTORY_TRIPS)
+      .flatMap((trip, tripIndex, visibleTrips) => {
+        const recency = visibleTrips.length <= 1 ? 1 : tripIndex / (visibleTrips.length - 1);
+        return buildGradientSegments({
+          path: trip.path,
+          keyPrefix: `visited_${trip.id}`,
+          palette: HISTORY_PATH_PALETTE,
+          opacity: 0.22 + recency * 0.28,
+          strokeWidth: 7,
+          maxSegments: MAX_HISTORY_PATH_SEGMENTS,
+        });
+      });
+  }, [trips]);
+
+  const currentPathSegments = useMemo(() => {
+    return buildGradientSegments({
+      path: isRecording ? path : [],
+      keyPrefix: 'recording',
+      palette: CURRENT_PATH_PALETTE,
+      opacity: 0.95,
+      strokeWidth: 6,
+      maxSegments: MAX_CURRENT_PATH_SEGMENTS,
+    });
+  }, [isRecording, path]);
 
   useEffect(() => {
     (async () => {
@@ -33,12 +181,27 @@ export default function MapScreen() {
       setPermissionGranted(true);
       const loc = await Location.getCurrentPositionAsync({});
       setLocation(loc);
+      resolveCurrentArea({ lat: loc.coords.latitude, lng: loc.coords.longitude })
+        .then(setCurrentArea)
+        .catch(() => {});
     })();
     return () => {
       locationSub.current?.remove();
       if (timerRef.current) clearInterval(timerRef.current);
     };
   }, []);
+
+  useEffect(() => {
+    if (!location) return;
+    const currentPoint = { lat: location.coords.latitude, lng: location.coords.longitude };
+    const nextNearbyPois = getNearbyPois(currentPoint);
+    const discoveredIds = new Set(pois.filter(poi => poi.discovered).map(poi => poi.id));
+
+    setNearbyPois(nextNearbyPois);
+    nextNearbyPois
+      .filter(item => item.distanceKm <= DISCOVERY_RADIUS_KM && !discoveredIds.has(item.poi.id))
+      .forEach(item => discoverPoi(item.poi));
+  }, [location, pois, discoverPoi]);
 
   function calcDistanceKm(a: LatLng, b: LatLng): number {
     const R = 6371;
@@ -81,23 +244,35 @@ export default function MapScreen() {
     );
   }
 
-  function stopRecording() {
+  async function stopRecording() {
     locationSub.current?.remove();
     if (timerRef.current) clearInterval(timerRef.current);
     setIsRecording(false);
 
     if (path.length > 1) {
+      const finalPoint = path[path.length - 1];
+      let area = currentArea;
+      try {
+        area = await resolveCurrentArea(finalPoint);
+        setCurrentArea(area);
+      } catch (_) {}
+
       addTrip({
         id: `trip_${Date.now()}`,
-        date: new Date().toISOString().split('T')[0],
+        date: getTodayString(),
         distance: distanceKm,
         path,
         startTime: startTimeRef.current,
         endTime: new Date().toISOString(),
+        county: area?.county,
+        district: area?.district,
         activityType: '步行',
       });
-      // Award XP (10 XP per km)
-      addCityPoints('未知縣市', '未知區', Math.floor(distanceKm * 10));
+
+      if (area) {
+        addCityPoints(area.county, area.district, Math.floor(distanceKm * 10));
+        visitDistrict(area.county, area.district);
+      }
     }
   }
 
@@ -134,14 +309,47 @@ export default function MapScreen() {
           longitudeDelta: 0.05,
         }}
       >
-        {path.length > 1 && (
+        {nearbyPois.map(({ poi, distanceKm }) => {
+          const discovered = pois.some(p => p.id === poi.id && p.discovered);
+          return (
+            <Marker
+              key={poi.id}
+              coordinate={{ latitude: poi.position.lat, longitude: poi.position.lng }}
+              title={poi.name}
+              description={`${poi.district} · ${distanceKm.toFixed(1)} km`}
+              pinColor={discovered ? '#4ade80' : '#818cf8'}
+            />
+          );
+        })}
+
+        {historicalPathSegments.map(segment => (
           <Polyline
-            coordinates={path.map(p => ({ latitude: p.lat, longitude: p.lng }))}
-            strokeColor="#4ade80"
-            strokeWidth={3}
+            key={segment.key}
+            coordinates={segment.coordinates}
+            strokeColor={segment.strokeColor}
+            strokeWidth={segment.strokeWidth}
+            lineCap="round"
+            lineJoin="round"
           />
-        )}
+        ))}
+
+        {currentPathSegments.map(segment => (
+          <Polyline
+            key={segment.key}
+            coordinates={segment.coordinates}
+            strokeColor={segment.strokeColor}
+            strokeWidth={segment.strokeWidth}
+            lineCap="round"
+            lineJoin="round"
+          />
+        ))}
       </MapView>
+
+      {currentArea && (
+        <View style={[styles.areaBadge, isRecording && styles.areaBadgeRecording]}>
+          <Text style={styles.areaBadgeText}>📍 {currentArea.county} {currentArea.district}</Text>
+        </View>
+      )}
 
       {/* Stats bar */}
       {isRecording && (
@@ -188,6 +396,15 @@ const styles = StyleSheet.create({
   statItem: { alignItems: 'center' },
   statVal: { fontSize: 20, fontWeight: 'bold', color: '#4ade80' },
   statLbl: { fontSize: 11, color: '#9ca3af' },
+
+  areaBadge: {
+    position: 'absolute', top: 50, alignSelf: 'center',
+    backgroundColor: '#1a1a2eee', borderRadius: 999,
+    paddingHorizontal: 14, paddingVertical: 8,
+    borderWidth: 1, borderColor: '#818cf844',
+  },
+  areaBadgeRecording: { top: 122 },
+  areaBadgeText: { color: '#d1d5db', fontSize: 12, fontWeight: '600' },
 
   buttonArea: {
     position: 'absolute', bottom: 20, left: 0, right: 0, alignItems: 'center',

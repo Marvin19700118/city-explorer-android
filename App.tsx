@@ -8,6 +8,8 @@ import { I18nProvider } from './src/context/I18nContext';
 import { GameProvider } from './src/context/GameContext';
 import TabNavigator from './src/navigation/TabNavigator';
 import { requestNotificationPermission, scheduleDailyMorningNotification } from './src/lib/notifications';
+import StepTracker from './src/components/StepTracker';
+import { flushPendingNavigation, navigateToTab, navigationRef } from './src/navigation/navigationRef';
 
 export default function App() {
   useEffect(() => {
@@ -16,8 +18,8 @@ export default function App() {
       if (granted) await scheduleDailyMorningNotification();
     })();
 
-    const sub = Notifications.addNotificationResponseReceivedListener(_response => {
-      // Navigation on tap can be wired here
+    const sub = Notifications.addNotificationResponseReceivedListener(response => {
+      navigateToTab(response.notification.request.content.data?.screen);
     });
     return () => sub.remove();
   }, []);
@@ -26,7 +28,8 @@ export default function App() {
     <SafeAreaProvider>
       <I18nProvider>
         <GameProvider>
-          <NavigationContainer>
+          <StepTracker />
+          <NavigationContainer ref={navigationRef} onReady={flushPendingNavigation}>
             <StatusBar style="light" />
             <TabNavigator />
           </NavigationContainer>
