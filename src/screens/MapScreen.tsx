@@ -34,8 +34,46 @@ function formatAddress(address: Location.LocationGeocodedAddress): string {
   ].filter(Boolean).join('');
 }
 
+const COUNTY_MAP: Record<string, string> = {
+  'Taipei City': '臺北市', 'Taipei': '臺北市',
+  'New Taipei City': '新北市', 'New Taipei': '新北市',
+  'Keelung City': '基隆市', 'Keelung': '基隆市',
+  'Taoyuan City': '桃園市', 'Taoyuan': '桃園市',
+  'Hsinchu City': '新竹市', 'Hsinchu': '新竹市',
+  'Hsinchu County': '新竹縣',
+  'Miaoli County': '苗栗縣', 'Miaoli': '苗栗縣',
+  'Taichung City': '臺中市', 'Taichung': '臺中市',
+  'Changhua County': '彰化縣', 'Changhua': '彰化縣',
+  'Nantou County': '南投縣', 'Nantou': '南投縣',
+  'Yunlin County': '雲林縣', 'Yunlin': '雲林縣',
+  'Chiayi City': '嘉義市', 'Chiayi': '嘉義市',
+  'Chiayi County': '嘉義縣',
+  'Tainan City': '臺南市', 'Tainan': '臺南市',
+  'Kaohsiung City': '高雄市', 'Kaohsiung': '高雄市',
+  'Pingtung County': '屏東縣', 'Pingtung': '屏東縣',
+  'Yilan County': '宜蘭縣', 'Yilan': '宜蘭縣',
+  'Hualien County': '花蓮縣', 'Hualien': '花蓮縣',
+  'Taitung County': '臺東縣', 'Taitung': '臺東縣',
+  'Penghu County': '澎湖縣', 'Penghu': '澎湖縣',
+  'Kinmen County': '金門縣', 'Kinmen': '金門縣',
+  'Lienchiang County': '連江縣',
+};
+
+function normalizeCounty(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  if (COUNTY_MAP[raw]) return COUNTY_MAP[raw];
+  // Already Chinese
+  if (/[一-鿿]/.test(raw)) return raw;
+  // Partial match
+  for (const [key, value] of Object.entries(COUNTY_MAP)) {
+    if (raw.includes(key) || key.includes(raw)) return value;
+  }
+  return raw;
+}
+
 function toCurrentArea(address: Location.LocationGeocodedAddress): CurrentArea | null {
-  const county = address.city || address.region;
+  const rawCounty = address.city || address.region;
+  const county = normalizeCounty(rawCounty) || rawCounty;
   const district = address.district || address.subregion || address.name;
   if (!county || !district) return null;
 
