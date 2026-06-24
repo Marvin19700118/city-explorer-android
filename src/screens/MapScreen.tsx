@@ -4,8 +4,7 @@ import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from 'react-native-maps';
 import ChatbotModal from '../components/ChatbotModal';
 import AttractionInfoModal from '../components/AttractionInfoModal';
 
-const GOOGLE_MAPS_API_KEY = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY ?? '';
-const GEMINI_KEY = process.env.EXPO_PUBLIC_GEMINI_API_KEY ?? '';
+import { GOOGLE_MAPS_API_KEY, GEMINI_API_KEY as GEMINI_KEY } from '../lib/apiKeys';
 
 async function fetchLocationIntro(locationName: string): Promise<string> {
   if (!GEMINI_KEY) throw new Error('Gemini API 金鑰未設定（EXPO_PUBLIC_GEMINI_API_KEY）');

@@ -15,8 +15,7 @@ import {
 } from '../lib/types';
 import { z } from 'zod';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-
-const API_KEY = process.env.EXPO_PUBLIC_GEMINI_API_KEY ?? '';
+import { GEMINI_API_KEY as API_KEY } from '../lib/apiKeys';
 const BASE_URL = 'https://generativelanguage.googleapis.com/v1beta/models';
 const MODEL = 'gemini-2.5-flash';
 const REQUEST_TIMEOUT_MS = 20000;

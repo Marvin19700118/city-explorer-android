@@ -8,8 +8,7 @@ import * as Location from 'expo-location';
 import ChatbotModal from '../components/ChatbotModal';
 import AttractionInfoModal from '../components/AttractionInfoModal';
 
-const PLACES_KEY = process.env.EXPO_PUBLIC_GOOGLE_PLACES_API_KEY ?? process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY ?? '';
-const GEMINI_KEY = process.env.EXPO_PUBLIC_GEMINI_API_KEY ?? '';
+import { GOOGLE_PLACES_API_KEY as PLACES_KEY, GEMINI_API_KEY as GEMINI_KEY } from '../lib/apiKeys';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 

@@ -1,4 +1,6 @@
 const mapsKey = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY || '';
+const placesKey = process.env.EXPO_PUBLIC_GOOGLE_PLACES_API_KEY || process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY || '';
+const geminiKey = process.env.EXPO_PUBLIC_GEMINI_API_KEY || '';
 
 module.exports = {
   expo: {
@@ -11,10 +13,15 @@ module.exports = {
     splash: {
       backgroundColor: '#0f0f1a',
     },
+    extra: {
+      googleMapsApiKey: mapsKey,
+      googlePlacesApiKey: placesKey,
+      geminiApiKey: geminiKey,
+    },
     ios: {
       supportsTablet: false,
       bundleIdentifier: 'com.cityexplorers.app',
-      buildNumber: '14',
+      buildNumber: '15',
       appleTeamId: '562J883QRC',
       config: {
         googleMapsApiKey: mapsKey,

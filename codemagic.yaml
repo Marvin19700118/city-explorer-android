@@ -40,6 +40,7 @@ workflows:
       - name: Expo prebuild (generates native iOS folder)
         script: |
           EXPO_PUBLIC_GOOGLE_MAPS_API_KEY=$GOOGLE_MAPS_API_KEY \
+          EXPO_PUBLIC_GOOGLE_PLACES_API_KEY=$GOOGLE_PLACES_API_KEY \
           EXPO_PUBLIC_GEMINI_API_KEY=$GEMINI_API_KEY \
           npx expo prebuild --platform ios --non-interactive
 
@@ -94,6 +95,7 @@ workflows:
       - name: Expo prebuild
         script: |
           EXPO_PUBLIC_GOOGLE_MAPS_API_KEY=$GOOGLE_MAPS_API_KEY \
+          EXPO_PUBLIC_GOOGLE_PLACES_API_KEY=$GOOGLE_PLACES_API_KEY \
           EXPO_PUBLIC_GEMINI_API_KEY=$GEMINI_API_KEY \
           npx expo prebuild --platform ios --non-interactive
 
