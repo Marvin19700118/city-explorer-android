@@ -1,9 +1,25 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, SafeAreaView, Alert } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, SafeAreaView, Alert, Modal, ActivityIndicator, ScrollView } from 'react-native';
 import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from 'react-native-maps';
 import ChatbotModal from '../components/ChatbotModal';
+import AttractionInfoModal from '../components/AttractionInfoModal';
 
 const GOOGLE_MAPS_API_KEY = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY ?? '';
+const GEMINI_KEY = process.env.EXPO_PUBLIC_GEMINI_API_KEY ?? '';
+
+async function fetchLocationIntro(locationName: string): Promise<string> {
+  const body = {
+    system_instruction: { parts: [{ text: '你是台灣在地導遊，用繁體中文介紹這個地方的歷史文化、特色景點與有趣小知識，語氣生動活潑，約150字。' }] },
+    contents: [{ role: 'user', parts: [{ text: `請介紹「${locationName}」` }] }],
+    generationConfig: { temperature: 0.8, maxOutputTokens: 512 },
+  };
+  const res = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${GEMINI_KEY}`,
+    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
+  );
+  const data = await res.json();
+  return data.candidates?.[0]?.content?.parts?.[0]?.text ?? '無法取得 AI 介紹';
+}
 import * as Location from 'expo-location';
 import { useGame } from '../context/GameContext';
 import { useI18n } from '../context/I18nContext';
@@ -178,6 +194,20 @@ export default function MapScreen() {
   const [currentArea, setCurrentArea] = useState<CurrentArea | null>(null);
   const [nearbyPois, setNearbyPois] = useState<NearbyPoi[]>([]);
   const [showChatbot, setShowChatbot] = useState(false);
+  const [showQuiz, setShowQuiz] = useState(false);
+  const [showIntro, setShowIntro] = useState(false);
+  const [introText, setIntroText] = useState('');
+  const [introLoading, setIntroLoading] = useState(false);
+
+  async function openIntro() {
+    const name = currentArea ? `${currentArea.county}${currentArea.district}` : '台灣';
+    setIntroText('');
+    setShowIntro(true);
+    setIntroLoading(true);
+    try { setIntroText(await fetchLocationIntro(name)); }
+    catch { setIntroText('AI 介紹載入失敗，請稍後再試。'); }
+    finally { setIntroLoading(false); }
+  }
 
   const locationSub = useRef<Location.LocationSubscription | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -397,6 +427,20 @@ export default function MapScreen() {
         ))}
       </MapView>
 
+      {/* Top AI buttons */}
+      <SafeAreaView style={styles.topBar} pointerEvents="box-none">
+        <View style={styles.topBtnRow}>
+          <TouchableOpacity style={styles.topBtn} onPress={openIntro}>
+            <Text style={styles.topBtnIcon}>✨</Text>
+            <Text style={styles.topBtnLabel}>在地介紹</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={[styles.topBtn, styles.topBtnQuiz]} onPress={() => setShowQuiz(true)}>
+            <Text style={styles.topBtnIcon}>🧠</Text>
+            <Text style={styles.topBtnLabel}>問答測驗</Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
+
       {currentArea && (
         <View style={[styles.areaBadge, isRecording && styles.areaBadgeRecording]}>
           <Text style={styles.areaBadgeText}>📍 {currentArea.county} {currentArea.district}</Text>
@@ -433,6 +477,40 @@ export default function MapScreen() {
         onClose={() => setShowChatbot(false)}
       />
 
+      <AttractionInfoModal
+        visible={showQuiz}
+        attractionName={currentArea ? `${currentArea.county}${currentArea.district}` : '台灣'}
+        attractionAddress={currentArea?.fullAddress ?? '台灣'}
+        onClose={() => setShowQuiz(false)}
+      />
+
+      {/* Location Intro Modal */}
+      <Modal visible={showIntro} animationType="slide" presentationStyle="pageSheet">
+        <View style={styles.introModal}>
+          <View style={styles.introHeader}>
+            <View>
+              <Text style={styles.introTitle}>✨ AI 在地介紹</Text>
+              <Text style={styles.introSubtitle}>
+                📍 {currentArea ? `${currentArea.county}${currentArea.district}` : '台灣'}
+              </Text>
+            </View>
+            <TouchableOpacity onPress={() => setShowIntro(false)} style={styles.introClose}>
+              <Text style={styles.introCloseTxt}>✕</Text>
+            </TouchableOpacity>
+          </View>
+          <ScrollView contentContainerStyle={styles.introBody}>
+            {introLoading ? (
+              <View style={styles.introLoading}>
+                <ActivityIndicator size="large" color="#4ade80" />
+                <Text style={styles.introLoadingTxt}>AI 介紹生成中...</Text>
+              </View>
+            ) : (
+              <Text style={styles.introText}>{introText}</Text>
+            )}
+          </ScrollView>
+        </View>
+      </Modal>
+
       {/* Record button */}
       <SafeAreaView style={styles.buttonArea}>
         <TouchableOpacity
@@ -465,6 +543,25 @@ const styles = StyleSheet.create({
   statVal: { fontSize: 20, fontWeight: 'bold', color: '#4ade80' },
   statLbl: { fontSize: 11, color: '#9ca3af' },
 
+  topBar: {
+    position: 'absolute', top: 0, left: 0, right: 0,
+    alignItems: 'center', pointerEvents: 'box-none',
+  },
+  topBtnRow: {
+    flexDirection: 'row', gap: 10, paddingTop: 12,
+  },
+  topBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 5,
+    backgroundColor: '#1a1a2eee', borderRadius: 20,
+    paddingHorizontal: 14, paddingVertical: 8,
+    borderWidth: 1, borderColor: '#4ade8055',
+    shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.3,
+    elevation: 4,
+  },
+  topBtnQuiz: { borderColor: '#facc1555' },
+  topBtnIcon: { fontSize: 16 },
+  topBtnLabel: { fontSize: 13, color: '#fff', fontWeight: '600' },
+
   areaBadge: {
     position: 'absolute', top: 50, alignSelf: 'center',
     backgroundColor: '#1a1a2eee', borderRadius: 999,
@@ -494,6 +591,20 @@ const styles = StyleSheet.create({
   buttonArea: {
     position: 'absolute', bottom: 20, left: 0, right: 0, alignItems: 'center',
   },
+  introModal: { flex: 1, backgroundColor: '#0f0f1a' },
+  introHeader: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    padding: 16, borderBottomWidth: 1, borderBottomColor: '#2d2d50',
+  },
+  introTitle: { fontSize: 18, fontWeight: 'bold', color: '#f0f0ff' },
+  introSubtitle: { fontSize: 12, color: '#4ade80', marginTop: 2 },
+  introClose: { padding: 4 },
+  introCloseTxt: { fontSize: 18, color: '#6b7280' },
+  introBody: { padding: 20 },
+  introLoading: { alignItems: 'center', paddingVertical: 48, gap: 16 },
+  introLoadingTxt: { color: '#9ca3af', fontSize: 14 },
+  introText: { fontSize: 16, color: '#d1d5db', lineHeight: 28 },
+
   recordBtn: {
     backgroundColor: '#4ade80', paddingHorizontal: 32, paddingVertical: 14,
     borderRadius: 999, elevation: 4,
