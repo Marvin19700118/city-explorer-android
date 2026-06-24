@@ -94,10 +94,13 @@ workflows:
 
       - name: Expo prebuild
         script: |
+          rm -rf ios
           EXPO_PUBLIC_GOOGLE_MAPS_API_KEY=$GOOGLE_MAPS_API_KEY \
           EXPO_PUBLIC_GOOGLE_PLACES_API_KEY=$GOOGLE_PLACES_API_KEY \
           EXPO_PUBLIC_GEMINI_API_KEY=$GEMINI_API_KEY \
           npx expo prebuild --platform ios --non-interactive
+          echo "=== BuildNumber in Info.plist ==="
+          grep -A1 CFBundleVersion ios/app/Info.plist || true
 
       - name: Verify Google Maps API key injection
         script: |
