@@ -151,7 +151,7 @@ function TrailCard({ trail, dist, done, onToggleDone }: {
 }
 
 export default function TrailsScreen() {
-  const { trips, completedTrailIds, completeTrail } = useGame();
+  const { completedTrailIds, completeTrail } = useGame();
   const [userLat, setUserLat] = useState<number | null>(null);
   const [userLng, setUserLng] = useState<number | null>(null);
   const [search, setSearch] = useState('');
@@ -177,7 +177,6 @@ export default function TrailsScreen() {
       });
   }, [search, selectedCity, userLat, userLng]);
 
-  const totalWalkedKm = trips.reduce((sum, t) => sum + t.distance, 0);
   const completedIdSet = useMemo(() => new Set(completedTrailIds), [completedTrailIds]);
 
   function toggleComplete(id: string) {
@@ -192,7 +191,7 @@ export default function TrailsScreen() {
         <View style={styles.statsRow}>
           <View style={styles.statBox}><Text style={styles.statNum}>{TRAIL_ROUTES.length}</Text><Text style={styles.statLbl}>步道</Text></View>
           <View style={styles.statBox}><Text style={styles.statNum}>{completedTrailIds.length}</Text><Text style={styles.statLbl}>已完成</Text></View>
-          <View style={styles.statBox}><Text style={styles.statNum}>{totalWalkedKm.toFixed(1)}</Text><Text style={styles.statLbl}>已走 km</Text></View>
+          <View style={styles.statBox}><Text style={styles.statNum}>{((completedTrailIds.length / TRAIL_ROUTES.length) * 100).toFixed(0)}%</Text><Text style={styles.statLbl}>完成率</Text></View>
         </View>
         <TextInput
           style={styles.searchBox}
@@ -233,22 +232,6 @@ export default function TrailsScreen() {
             : null;
           return <TrailCard trail={item} dist={dist} done={completedIdSet.has(item.id)} onToggleDone={() => toggleComplete(item.id)} />;
         }}
-        ListHeaderComponent={
-          trips.length > 0 ? (
-            <View style={styles.historySection}>
-              <Text style={styles.sectionTitle}>🚶 我的散步紀錄</Text>
-              {trips.map(trip => (
-                <View key={trip.id} style={styles.card}>
-                  <Text style={styles.trailName}>散步紀錄 {trip.date}</Text>
-                  <Text style={styles.areaText}>
-                    {trip.distance.toFixed(1)} km
-                    {trip.county && trip.district ? ` · ${trip.county}${trip.district}` : ''}
-                  </Text>
-                </View>
-              ))}
-            </View>
-          ) : null
-        }
       />
     </SafeAreaView>
   );
@@ -271,8 +254,6 @@ const styles = StyleSheet.create({
   cityTabTextActive: { color: '#0f0f1a', fontWeight: 'bold' },
   resultCount: { color: '#6b7280', fontSize: 12, paddingHorizontal: 16, paddingBottom: 6 },
   list: { paddingHorizontal: 16, paddingBottom: 20 },
-  historySection: { marginBottom: 12 },
-  sectionTitle: { fontSize: 14, fontWeight: '600', color: '#d1d5db', marginBottom: 8 },
   card: { backgroundColor: '#1a1a2e', borderRadius: 12, padding: 12, marginBottom: 8, borderWidth: 1, borderColor: '#16213e' },
   cardDone: { opacity: 0.6 },
   cardRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
