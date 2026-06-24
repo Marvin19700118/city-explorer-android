@@ -28,6 +28,11 @@ workflows:
       - name: Install EAS CLI
         script: npm install -g eas-cli
 
+      - name: Write .env for Metro bundler
+        script: |
+          printf "EXPO_PUBLIC_GOOGLE_MAPS_API_KEY=%s\nEXPO_PUBLIC_GEMINI_API_KEY=%s\n" \
+            "$GOOGLE_MAPS_API_KEY" "$GEMINI_API_KEY" > .env
+
       - name: Type check
         script: npx tsc --noEmit
 
@@ -73,6 +78,13 @@ workflows:
 
       - name: Install EAS CLI
         script: npm install -g eas-cli
+
+      - name: Write .env for Metro bundler
+        script: |
+          printf "EXPO_PUBLIC_GOOGLE_MAPS_API_KEY=%s\nEXPO_PUBLIC_GEMINI_API_KEY=%s\n" \
+            "$GOOGLE_MAPS_API_KEY" "$GEMINI_API_KEY" > .env
+          echo "=== .env written ==="
+          cat .env | sed 's/=.*/=***/'
 
       - name: Type check
         script: npx tsc --noEmit

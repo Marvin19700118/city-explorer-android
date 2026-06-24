@@ -180,6 +180,17 @@ export default function MapScreen() {
   const locationSub = useRef<Location.LocationSubscription | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const startTimeRef = useRef<string | null>(null);
+  const mapRef = useRef<MapView>(null);
+
+  function centerOnUser() {
+    if (!location) return;
+    mapRef.current?.animateToRegion({
+      latitude: location.coords.latitude,
+      longitude: location.coords.longitude,
+      latitudeDelta: 0.008,
+      longitudeDelta: 0.008,
+    }, 600);
+  }
 
   const historicalPathSegments = useMemo(() => {
     return trips
@@ -331,10 +342,11 @@ export default function MapScreen() {
   return (
     <View style={styles.container}>
       <MapView
+        ref={mapRef}
         style={styles.map}
         provider={PROVIDER_GOOGLE}
         showsUserLocation
-        showsMyLocationButton
+        showsMyLocationButton={false}
         initialRegion={location ? {
           latitude: location.coords.latitude,
           longitude: location.coords.longitude,
@@ -403,6 +415,11 @@ export default function MapScreen() {
         </View>
       )}
 
+      {/* Center on user button */}
+      <TouchableOpacity style={styles.centerBtn} onPress={centerOnUser}>
+        <Text style={styles.centerBtnText}>⊕</Text>
+      </TouchableOpacity>
+
       {/* Record button */}
       <SafeAreaView style={styles.buttonArea}>
         <TouchableOpacity
@@ -444,6 +461,15 @@ const styles = StyleSheet.create({
   areaBadgeRecording: { top: 122 },
   areaBadgeText: { color: '#d1d5db', fontSize: 12, fontWeight: '600' },
 
+  centerBtn: {
+    position: 'absolute', bottom: 100, right: 16,
+    width: 48, height: 48, borderRadius: 24,
+    backgroundColor: '#1a1a2eee', borderWidth: 1, borderColor: '#4ade8066',
+    alignItems: 'center', justifyContent: 'center',
+    shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.3,
+    elevation: 4,
+  },
+  centerBtnText: { fontSize: 26, color: '#4ade80', lineHeight: 30 },
   buttonArea: {
     position: 'absolute', bottom: 20, left: 0, right: 0, alignItems: 'center',
   },

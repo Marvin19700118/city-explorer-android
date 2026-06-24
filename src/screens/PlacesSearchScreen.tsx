@@ -6,6 +6,7 @@ import {
 } from 'react-native';
 import * as Location from 'expo-location';
 import ChatbotModal from '../components/ChatbotModal';
+import AttractionInfoModal from '../components/AttractionInfoModal';
 
 const MAPS_KEY = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY ?? '';
 const GEMINI_KEY = process.env.EXPO_PUBLIC_GEMINI_API_KEY ?? '';
@@ -123,7 +124,11 @@ async function fetchAiIntro(name: string, address: string): Promise<string> {
 
 // ─── PlaceCard ────────────────────────────────────────────────────────────────
 
-function PlaceCard({ place, onChat }: { place: PlaceResult; onChat: (place: PlaceResult) => void }) {
+function PlaceCard({ place, onChat, onInfo }: {
+  place: PlaceResult;
+  onChat: (place: PlaceResult) => void;
+  onInfo: (place: PlaceResult) => void;
+}) {
   const [open, setOpen] = useState(false);
   const [aiText, setAiText] = useState('');
   const [aiLoading, setAiLoading] = useState(false);
@@ -181,7 +186,10 @@ function PlaceCard({ place, onChat }: { place: PlaceResult; onChat: (place: Plac
           )}
           <View style={styles.btnRow}>
             <TouchableOpacity style={styles.mapsBtn} onPress={openMaps}>
-              <Text style={styles.mapsBtnText}>📍 Google Maps 導航</Text>
+              <Text style={styles.mapsBtnText}>📍 導航</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.infoBtn} onPress={() => onInfo(place)}>
+              <Text style={styles.infoBtnText}>🏛️ 介紹+測驗</Text>
             </TouchableOpacity>
             <TouchableOpacity style={styles.chatBtn} onPress={() => onChat(place)}>
               <Text style={styles.chatBtnText}>💬 問 AI</Text>
@@ -203,6 +211,7 @@ export default function PlacesSearchScreen() {
   const [error, setError] = useState<string | null>(null);
   const [userLoc, setUserLoc] = useState<{ lat: number; lng: number } | null>(null);
   const [chatTarget, setChatTarget] = useState<PlaceResult | null>(null);
+  const [infoTarget, setInfoTarget] = useState<PlaceResult | null>(null);
   const inputRef = useRef<TextInput>(null);
 
   async function getUserLocation() {
@@ -334,7 +343,11 @@ export default function PlacesSearchScreen() {
             <Text style={styles.resultCount}>{results.length} 個結果</Text>
           }
           renderItem={({ item }) => (
-            <PlaceCard place={item} onChat={place => setChatTarget(place)} />
+            <PlaceCard
+            place={item}
+            onChat={place => setChatTarget(place)}
+            onInfo={place => setInfoTarget(place)}
+          />
           )}
         />
       )}
@@ -344,6 +357,14 @@ export default function PlacesSearchScreen() {
           visible={!!chatTarget}
           locationName={chatTarget.name}
           onClose={() => setChatTarget(null)}
+        />
+      )}
+      {infoTarget && (
+        <AttractionInfoModal
+          visible={!!infoTarget}
+          attractionName={infoTarget.name}
+          attractionAddress={infoTarget.address}
+          onClose={() => setInfoTarget(null)}
         />
       )}
     </SafeAreaView>
@@ -416,14 +437,20 @@ const styles = StyleSheet.create({
   aiText: { fontSize: 14, color: '#d1d5db', lineHeight: 22, marginBottom: 12 },
   btnRow: { flexDirection: 'row', gap: 8 },
   mapsBtn: {
-    flex: 2, backgroundColor: '#2563eb', borderRadius: 10,
+    flex: 1, backgroundColor: '#2563eb', borderRadius: 10,
     paddingVertical: 10, alignItems: 'center',
   },
-  mapsBtnText: { color: '#fff', fontSize: 13, fontWeight: '600' },
+  mapsBtnText: { color: '#fff', fontSize: 12, fontWeight: '600' },
+  infoBtn: {
+    flex: 1, backgroundColor: '#4ade8022', borderRadius: 10,
+    paddingVertical: 10, alignItems: 'center',
+    borderWidth: 1, borderColor: '#4ade8044',
+  },
+  infoBtnText: { color: '#4ade80', fontSize: 12, fontWeight: '600' },
   chatBtn: {
     flex: 1, backgroundColor: '#818cf822', borderRadius: 10,
     paddingVertical: 10, alignItems: 'center',
     borderWidth: 1, borderColor: '#818cf844',
   },
-  chatBtnText: { color: '#818cf8', fontSize: 13, fontWeight: '600' },
+  chatBtnText: { color: '#818cf8', fontSize: 12, fontWeight: '600' },
 });
