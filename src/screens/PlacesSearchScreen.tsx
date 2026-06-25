@@ -145,7 +145,12 @@ function PlaceCard({ place, onChat, onInfo }: {
   }
 
   function openMaps() {
-    Linking.openURL(`https://www.google.com/maps/place/?q=place_id:${place.placeId}`);
+    const label = encodeURIComponent(place.name);
+    const googleMapsApp = `comgooglemaps://?daddr=${place.lat},${place.lng}&directionsmode=driving&destination_name=${label}`;
+    const googleMapsWeb = `https://www.google.com/maps/dir/?api=1&destination=${place.lat},${place.lng}&destination_place_id=${place.placeId}&travelmode=driving`;
+    Linking.canOpenURL(googleMapsApp)
+      .then(supported => Linking.openURL(supported ? googleMapsApp : googleMapsWeb))
+      .catch(() => Linking.openURL(googleMapsWeb));
   }
 
   const openStatus = place.openNow === true

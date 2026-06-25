@@ -21,7 +21,7 @@ module.exports = {
     ios: {
       supportsTablet: false,
       bundleIdentifier: 'com.cityexplorers.app',
-      buildNumber: '26',
+      buildNumber: '27',
       appleTeamId: '562J883QRC',
       config: {
         googleMapsApiKey: mapsKey,
@@ -33,6 +33,7 @@ module.exports = {
         NSCameraUsageDescription: '允許拍照上傳給 AI 導遊分析。',
         NSPhotoLibraryUsageDescription: '允許從相簿選取照片上傳給 AI 導遊分析。',
         UIBackgroundModes: ['location'],
+        LSApplicationQueriesSchemes: ['comgooglemaps', 'googlemaps'],
       },
     },
     android: {

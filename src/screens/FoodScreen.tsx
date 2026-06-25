@@ -111,7 +111,13 @@ function RestaurantCard({ item }: { item: Restaurant }) {
   }
 
   function openMaps() {
-    Linking.openURL(`https://www.google.com/maps/place/?q=place_id:${item.placeId}`);
+    const label = encodeURIComponent(item.name);
+    // Try Google Maps app first (comgooglemaps://), fallback to universal URL
+    const googleMapsApp = `comgooglemaps://?daddr=${item.lat},${item.lng}&directionsmode=driving&destination_name=${label}`;
+    const googleMapsWeb = `https://www.google.com/maps/dir/?api=1&destination=${item.lat},${item.lng}&destination_place_id=${item.placeId}&travelmode=driving`;
+    Linking.canOpenURL(googleMapsApp)
+      .then(supported => Linking.openURL(supported ? googleMapsApp : googleMapsWeb))
+      .catch(() => Linking.openURL(googleMapsWeb));
   }
 
   return (
