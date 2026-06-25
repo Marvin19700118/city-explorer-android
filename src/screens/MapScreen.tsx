@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, SafeAreaView, Alert, Modal, ActivityIndicator, ScrollView, AppState, AppStateStatus } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, SafeAreaView, Alert, Modal, ActivityIndicator, ScrollView, AppState, AppStateStatus, Image } from 'react-native';
 import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from 'react-native-maps';
+import { PIKMIN_MAP_STYLE } from '../lib/pikminMapStyle';
 import ChatbotModal from '../components/ChatbotModal';
 import AttractionInfoModal from '../components/AttractionInfoModal';
 import {
@@ -459,8 +460,9 @@ export default function MapScreen() {
         ref={mapRef}
         style={styles.map}
         provider={PROVIDER_GOOGLE}
-        showsUserLocation
+        showsUserLocation={false}
         showsMyLocationButton={false}
+        customMapStyle={PIKMIN_MAP_STYLE}
         initialRegion={location ? {
           latitude: location.coords.latitude,
           longitude: location.coords.longitude,
@@ -473,6 +475,25 @@ export default function MapScreen() {
           longitudeDelta: 0.05,
         }}
       >
+        {/* Custom user location marker (Pikmin style) */}
+        {location && (
+          <Marker
+            coordinate={{
+              latitude: location.coords.latitude,
+              longitude: location.coords.longitude,
+            }}
+            anchor={{ x: 0.5, y: 0.5 }}
+            zIndex={999}
+          >
+            <View style={styles.userMarker}>
+              <View style={styles.userMarkerInner}>
+                <Text style={styles.userMarkerEmoji}>🧭</Text>
+              </View>
+              <View style={styles.userMarkerDot} />
+            </View>
+          </Marker>
+        )}
+
         {nearbyPois.map(({ poi, distanceKm }) => {
           const discovered = pois.some(p => p.id === poi.id && p.discovered);
           return (
@@ -481,8 +502,12 @@ export default function MapScreen() {
               coordinate={{ latitude: poi.position.lat, longitude: poi.position.lng }}
               title={poi.name}
               description={`${poi.district} · ${distanceKm.toFixed(1)} km`}
-              pinColor={discovered ? '#4ade80' : '#818cf8'}
-            />
+              anchor={{ x: 0.5, y: 0.5 }}
+            >
+              <View style={[styles.poiMarker, discovered && styles.poiMarkerDiscovered]}>
+                <Text style={styles.poiMarkerEmoji}>{discovered ? '⭐' : '📍'}</Text>
+              </View>
+            </Marker>
           );
         })}
 
@@ -636,20 +661,54 @@ export default function MapScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   map: { flex: 1 },
-  center: { flex: 1, backgroundColor: '#0f0f1a', justifyContent: 'center', alignItems: 'center' },
-  permText: { color: '#9ca3af', fontSize: 16 },
+  center: { flex: 1, backgroundColor: '#d4edaa', justifyContent: 'center', alignItems: 'center' },
+  permText: { color: '#4a6035', fontSize: 16 },
 
+  // ── User location marker ─────────────────────────────────────────
+  userMarker: { alignItems: 'center' },
+  userMarkerInner: {
+    width: 52, height: 52, borderRadius: 26,
+    backgroundColor: '#ffffff',
+    borderWidth: 3, borderColor: '#6abf45',
+    alignItems: 'center', justifyContent: 'center',
+    shadowColor: '#3a7a20', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.35, shadowRadius: 4,
+    elevation: 6,
+  },
+  userMarkerEmoji: { fontSize: 26 },
+  userMarkerDot: {
+    width: 10, height: 10, borderRadius: 5,
+    backgroundColor: '#3a9e20', marginTop: 2,
+  },
+
+  // ── POI markers ──────────────────────────────────────────────────
+  poiMarker: {
+    width: 38, height: 38, borderRadius: 19,
+    backgroundColor: '#ffffffdd',
+    borderWidth: 2, borderColor: '#a0c870',
+    alignItems: 'center', justifyContent: 'center',
+    shadowColor: '#3a7a20', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.25,
+    elevation: 4,
+  },
+  poiMarkerDiscovered: {
+    backgroundColor: '#f0ffd8dd', borderColor: '#6abf45',
+  },
+  poiMarkerEmoji: { fontSize: 20 },
+
+  // ── Stats bar ────────────────────────────────────────────────────
   statsBar: {
     position: 'absolute', top: 50, alignSelf: 'center',
-    flexDirection: 'row', backgroundColor: '#1a1a2eee',
-    borderRadius: 12, paddingHorizontal: 24, paddingVertical: 10,
-    borderWidth: 1, borderColor: '#4ade8044',
+    flexDirection: 'row', backgroundColor: '#ffffffee',
+    borderRadius: 16, paddingHorizontal: 24, paddingVertical: 10,
+    borderWidth: 2, borderColor: '#a0d870',
     gap: 32,
+    shadowColor: '#3a7a20', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.2, shadowRadius: 4,
+    elevation: 4,
   },
   statItem: { alignItems: 'center' },
-  statVal: { fontSize: 20, fontWeight: 'bold', color: '#4ade80' },
-  statLbl: { fontSize: 11, color: '#9ca3af' },
+  statVal: { fontSize: 20, fontWeight: 'bold', color: '#3a8020' },
+  statLbl: { fontSize: 11, color: '#6a9050' },
 
+  // ── Top buttons ──────────────────────────────────────────────────
   topBar: {
     position: 'absolute', top: 0, left: 0, right: 0,
     alignItems: 'center', pointerEvents: 'box-none',
@@ -659,81 +718,95 @@ const styles = StyleSheet.create({
   },
   topBtn: {
     flexDirection: 'row', alignItems: 'center', gap: 5,
-    backgroundColor: '#1a1a2eee', borderRadius: 20,
+    backgroundColor: '#ffffffee', borderRadius: 20,
     paddingHorizontal: 14, paddingVertical: 8,
-    borderWidth: 1, borderColor: '#4ade8055',
-    shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.3,
+    borderWidth: 2, borderColor: '#8cd050',
+    shadowColor: '#3a7a20', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.2, shadowRadius: 3,
     elevation: 4,
   },
-  topBtnQuiz: { borderColor: '#facc1555' },
+  topBtnQuiz: { borderColor: '#f0b830' },
   topBtnIcon: { fontSize: 16 },
-  topBtnLabel: { fontSize: 13, color: '#fff', fontWeight: '600' },
+  topBtnLabel: { fontSize: 13, color: '#2d5a10', fontWeight: '700' },
 
+  // ── Area badge ───────────────────────────────────────────────────
   areaBadge: {
     position: 'absolute', top: 50, alignSelf: 'center',
-    backgroundColor: '#1a1a2eee', borderRadius: 999,
+    backgroundColor: '#ffffffee', borderRadius: 999,
     paddingHorizontal: 14, paddingVertical: 8,
-    borderWidth: 1, borderColor: '#818cf844',
+    borderWidth: 2, borderColor: '#a0c870',
+    shadowColor: '#3a7a20', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.15,
+    elevation: 3,
   },
   areaBadgeRecording: { top: 122 },
-  areaBadgeText: { color: '#d1d5db', fontSize: 12, fontWeight: '600' },
+  areaBadgeWithReplay: { top: 122 },
+  areaBadgeText: { color: '#2d5a10', fontSize: 12, fontWeight: '700' },
 
+  // ── Float buttons ────────────────────────────────────────────────
   centerBtn: {
     position: 'absolute', bottom: 155, right: 16,
-    width: 48, height: 48, borderRadius: 24,
-    backgroundColor: '#1a1a2eee', borderWidth: 1, borderColor: '#4ade8066',
+    width: 52, height: 52, borderRadius: 26,
+    backgroundColor: '#ffffffee', borderWidth: 2, borderColor: '#8cd050',
     alignItems: 'center', justifyContent: 'center',
-    shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.3,
+    shadowColor: '#3a7a20', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.25, shadowRadius: 3,
     elevation: 4,
   },
-  centerBtnText: { fontSize: 26, color: '#4ade80', lineHeight: 30 },
+  centerBtnText: { fontSize: 26, color: '#3a8020', lineHeight: 30 },
   chatBtn: {
     position: 'absolute', bottom: 97, right: 16,
-    width: 48, height: 48, borderRadius: 24,
-    backgroundColor: '#818cf8', alignItems: 'center', justifyContent: 'center',
-    shadowColor: '#818cf8', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.5,
-    elevation: 4,
+    width: 52, height: 52, borderRadius: 26,
+    backgroundColor: '#6abf45', alignItems: 'center', justifyContent: 'center',
+    borderWidth: 2, borderColor: '#ffffff88',
+    shadowColor: '#3a7a20', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.35,
+    elevation: 5,
   },
-  chatBtnText: { fontSize: 22 },
+  chatBtnText: { fontSize: 24 },
   buttonArea: {
     position: 'absolute', bottom: 20, left: 0, right: 0, alignItems: 'center',
   },
-  introModal: { flex: 1, backgroundColor: '#0f0f1a' },
+
+  // ── Intro modal ──────────────────────────────────────────────────
+  introModal: { flex: 1, backgroundColor: '#f0f9e8' },
   introHeader: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    padding: 16, borderBottomWidth: 1, borderBottomColor: '#2d2d50',
-    flexShrink: 0,
+    padding: 16, borderBottomWidth: 2, borderBottomColor: '#c0e090',
+    backgroundColor: '#e8f8d0', flexShrink: 0,
   },
-  introTitle: { fontSize: 18, fontWeight: 'bold', color: '#f0f0ff' },
-  introSubtitle: { fontSize: 12, color: '#4ade80', marginTop: 2 },
+  introTitle: { fontSize: 18, fontWeight: 'bold', color: '#2d5a10' },
+  introSubtitle: { fontSize: 12, color: '#5a9030', marginTop: 2 },
   introClose: { padding: 8 },
-  introCloseTxt: { fontSize: 20, color: '#6b7280' },
+  introCloseTxt: { fontSize: 20, color: '#7a9a60' },
   introScroll: { flex: 1 },
   introBody: { padding: 20, paddingBottom: 40 },
   introLoading: { alignItems: 'center', paddingVertical: 48, gap: 16 },
-  introLoadingTxt: { color: '#9ca3af', fontSize: 14 },
-  introText: { fontSize: 16, color: '#d1d5db', lineHeight: 30 },
+  introLoadingTxt: { color: '#6a9050', fontSize: 14 },
+  introText: { fontSize: 16, color: '#2d4a20', lineHeight: 30 },
 
+  // ── Replay banner ────────────────────────────────────────────────
   replayBanner: {
     position: 'absolute', top: 50, alignSelf: 'center',
     flexDirection: 'row', alignItems: 'center', gap: 10,
     backgroundColor: '#fb923cee', borderRadius: 12,
     paddingHorizontal: 16, paddingVertical: 10,
-    borderWidth: 1, borderColor: '#fb923c88',
+    borderWidth: 2, borderColor: '#fb923c',
+    shadowColor: '#c05010', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.3,
+    elevation: 5,
   },
-  replayBannerText: { fontSize: 13, fontWeight: '600', color: '#fff' },
+  replayBannerText: { fontSize: 13, fontWeight: '700', color: '#fff' },
   replayClose: {
-    backgroundColor: '#0f0f1a55', borderRadius: 8,
+    backgroundColor: '#00000022', borderRadius: 8,
     paddingHorizontal: 10, paddingVertical: 4,
   },
   replayCloseTxt: { fontSize: 12, color: '#fff', fontWeight: '600' },
-  areaBadgeWithReplay: { top: 122 },
 
+  // ── Record button ────────────────────────────────────────────────
   recordBtn: {
-    backgroundColor: '#4ade80', paddingHorizontal: 32, paddingVertical: 14,
-    borderRadius: 999, elevation: 4,
-    shadowColor: '#4ade80', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.4,
+    backgroundColor: '#6abf45', paddingHorizontal: 36, paddingVertical: 16,
+    borderRadius: 999, elevation: 5, borderWidth: 3, borderColor: '#ffffff88',
+    shadowColor: '#3a7a20', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.4,
   },
-  recordBtnStop: { backgroundColor: '#f87171', shadowColor: '#f87171' },
-  recordBtnText: { fontSize: 16, fontWeight: 'bold', color: '#0f0f1a' },
+  recordBtnStop: {
+    backgroundColor: '#f87171', borderColor: '#ffffff88',
+    shadowColor: '#c02020',
+  },
+  recordBtnText: { fontSize: 16, fontWeight: 'bold', color: '#ffffff' },
 });
