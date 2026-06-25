@@ -268,33 +268,9 @@ export default function PlacesSearchScreen() {
     }
   }, [userLoc]);
 
-  return (
-    <SafeAreaView style={styles.container}>
-      {/* Header */}
-      <View style={styles.header}>
-        <Text style={styles.title}>🔍 景點搜尋</Text>
-        <View style={styles.searchRow}>
-          <TextInput
-            ref={inputRef}
-            style={styles.searchInput}
-            placeholder="搜尋景點、餐廳、咖啡廳..."
-            placeholderTextColor="#6b7280"
-            value={searchText}
-            onChangeText={setSearchText}
-            returnKeyType="search"
-            onSubmitEditing={() => doTextSearch(searchText)}
-          />
-          <TouchableOpacity
-            style={[styles.searchBtn, !searchText.trim() && styles.searchBtnDisabled]}
-            onPress={() => doTextSearch(searchText)}
-            disabled={!searchText.trim()}
-          >
-            <Text style={styles.searchBtnText}>搜尋</Text>
-          </TouchableOpacity>
-        </View>
-      </View>
-
-      {/* Category chips */}
+  const listHeader = (
+    <>
+      {/* Category chips — inside FlatList header so they scroll with content and never get covered */}
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -315,7 +291,6 @@ export default function PlacesSearchScreen() {
         ))}
       </ScrollView>
 
-      {/* Loading / Error / Results */}
       {loading && (
         <View style={styles.center}>
           <ActivityIndicator size="large" color="#818cf8" />
@@ -342,22 +317,50 @@ export default function PlacesSearchScreen() {
       )}
 
       {!loading && results.length > 0 && (
-        <FlatList
-          data={results}
-          keyExtractor={p => p.placeId}
-          contentContainerStyle={styles.list}
-          ListHeaderComponent={
-            <Text style={styles.resultCount}>{results.length} 個結果</Text>
-          }
-          renderItem={({ item }) => (
-            <PlaceCard
+        <Text style={styles.resultCount}>{results.length} 個結果</Text>
+      )}
+    </>
+  );
+
+  return (
+    <SafeAreaView style={styles.container}>
+      {/* Header */}
+      <View style={styles.header}>
+        <Text style={styles.title}>🔍 景點搜尋</Text>
+        <View style={styles.searchRow}>
+          <TextInput
+            ref={inputRef}
+            style={styles.searchInput}
+            placeholder="搜尋景點、餐廳、咖啡廳..."
+            placeholderTextColor="#6b7280"
+            value={searchText}
+            onChangeText={setSearchText}
+            returnKeyType="search"
+            onSubmitEditing={() => doTextSearch(searchText)}
+          />
+          <TouchableOpacity
+            style={[styles.searchBtn, !searchText.trim() && styles.searchBtnDisabled]}
+            onPress={() => doTextSearch(searchText)}
+            disabled={!searchText.trim()}
+          >
+            <Text style={styles.searchBtnText}>搜尋</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      <FlatList
+        data={results}
+        keyExtractor={p => p.placeId}
+        contentContainerStyle={styles.list}
+        ListHeaderComponent={listHeader}
+        renderItem={({ item }) => (
+          <PlaceCard
             place={item}
             onChat={place => setChatTarget(place)}
             onInfo={place => setInfoTarget(place)}
           />
-          )}
-        />
-      )}
+        )}
+      />
 
       {chatTarget && (
         <ChatbotModal
