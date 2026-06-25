@@ -3,6 +3,7 @@ import {
   View, Text, StyleSheet, SafeAreaView, FlatList,
   TouchableOpacity,
 } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
 import { useGame } from '../context/GameContext';
 import { Trip } from '../lib/types';
 
@@ -32,6 +33,7 @@ function formatTime(iso: string | null): string {
 
 function TripCard({ trip }: { trip: Trip }) {
   const [open, setOpen] = useState(false);
+  const navigation = useNavigation<any>();
   const icon = ACTIVITY_ICON[trip.activityType ?? '步行'] ?? '🚶';
   const duration = formatDuration(trip.startTime, trip.endTime);
   const hasArea = trip.county && trip.district;
@@ -82,10 +84,17 @@ function TripCard({ trip }: { trip: Trip }) {
                 {hasArea ? `${trip.county}${trip.district}` : '未記錄'}
               </Text>
             </View>
-            <View style={styles.detailItem}>
+            <TouchableOpacity
+              style={[styles.detailItem, trip.path.length > 1 && styles.detailItemTappable]}
+              onPress={() => {
+                if (trip.path.length > 1) navigation.navigate('Map', { replayTrip: trip });
+              }}
+              disabled={trip.path.length <= 1}
+            >
               <Text style={styles.detailLabel}>🗺️ 軌跡點</Text>
               <Text style={styles.detailValue}>{trip.path.length} 個</Text>
-            </View>
+              {trip.path.length > 1 && <Text style={styles.viewMapHint}>點擊查看地圖 →</Text>}
+            </TouchableOpacity>
             {trip.elevationGainM != null && (
               <View style={styles.detailItem}>
                 <Text style={styles.detailLabel}>⛰️ 爬升</Text>
@@ -242,4 +251,6 @@ const styles = StyleSheet.create({
   },
   detailLabel: { fontSize: 11, color: '#6b7280', marginBottom: 4 },
   detailValue: { fontSize: 14, fontWeight: '600', color: '#d1d5db' },
+  detailItemTappable: { borderWidth: 1, borderColor: '#4ade8044' },
+  viewMapHint: { fontSize: 10, color: '#4ade80', marginTop: 4 },
 });

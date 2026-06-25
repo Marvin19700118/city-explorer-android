@@ -1,8 +1,12 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, SafeAreaView, Alert, Modal, ActivityIndicator, ScrollView } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, SafeAreaView, Alert, Modal, ActivityIndicator, ScrollView, AppState, AppStateStatus } from 'react-native';
 import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from 'react-native-maps';
 import ChatbotModal from '../components/ChatbotModal';
 import AttractionInfoModal from '../components/AttractionInfoModal';
+import {
+  startBackgroundTracking, stopBackgroundTracking,
+  getAccumulatedPoints, requestBackgroundPermission,
+} from '../lib/backgroundLocation';
 
 import { GOOGLE_MAPS_API_KEY, GEMINI_API_KEY as GEMINI_KEY } from '../lib/apiKeys';
 
@@ -27,9 +31,10 @@ async function fetchLocationIntro(locationName: string): Promise<string> {
   return data.candidates?.[0]?.content?.parts?.[0]?.text ?? '無法取得 AI 介紹';
 }
 import * as Location from 'expo-location';
+import { useRoute } from '@react-navigation/native';
 import { useGame } from '../context/GameContext';
 import { useI18n } from '../context/I18nContext';
-import { CurrentArea, LatLng } from '../lib/types';
+import { CurrentArea, LatLng, Trip } from '../lib/types';
 import { getTodayString } from '../lib/dailyStats';
 import { DISCOVERY_RADIUS_KM, NearbyPoi, getNearbyPois } from '../lib/poiData';
 
@@ -180,6 +185,8 @@ function buildGradientSegments(params: {
 }
 
 export default function MapScreen() {
+  const route = useRoute<any>();
+  const replayTrip: Trip | undefined = route.params?.replayTrip;
   const { t } = useI18n();
   const {
     pois,
@@ -202,6 +209,7 @@ export default function MapScreen() {
   const [showChatbot, setShowChatbot] = useState(false);
   const [showQuiz, setShowQuiz] = useState(false);
   const [showIntro, setShowIntro] = useState(false);
+  const [replayPath, setReplayPath] = useState<LatLng[]>([]);
   const [introText, setIntroText] = useState('');
   const [introLoading, setIntroLoading] = useState(false);
 
@@ -217,7 +225,9 @@ export default function MapScreen() {
 
   const locationSub = useRef<Location.LocationSubscription | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const startTimeRef = useRef<string | null>(null);
+  const lastPointRef = useRef<LatLng | null>(null);
   const mapRef = useRef<MapView>(null);
 
   function centerOnUser() {
@@ -272,11 +282,49 @@ export default function MapScreen() {
         .then(setCurrentArea)
         .catch(() => {});
     })();
+    // Sync background GPS points when app comes back to foreground
+    const appStateSub = AppState.addEventListener('change', async (state: AppStateStatus) => {
+      if (state === 'active' && isRecording) {
+        const pts = await getAccumulatedPoints();
+        if (pts.length > 0) {
+          setPath(pts);
+          if (pts.length >= 2) {
+            let total = 0;
+            for (let i = 1; i < pts.length; i++) total += calcDistanceKm(pts[i - 1], pts[i]);
+            setDistanceKm(total);
+            updateDailyDistance(total);
+          }
+        }
+      }
+    });
+
     return () => {
       locationSub.current?.remove();
       if (timerRef.current) clearInterval(timerRef.current);
+      if (pollRef.current) clearInterval(pollRef.current);
+      appStateSub.remove();
     };
   }, []);
+
+  // Handle replayTrip from RecordsScreen
+  useEffect(() => {
+    if (!replayTrip || replayTrip.path.length < 2) return;
+    setReplayPath(replayTrip.path);
+    const pts = replayTrip.path;
+    const lats = pts.map(p => p.lat);
+    const lngs = pts.map(p => p.lng);
+    const minLat = Math.min(...lats), maxLat = Math.max(...lats);
+    const minLng = Math.min(...lngs), maxLng = Math.max(...lngs);
+    const pad = 0.002;
+    setTimeout(() => {
+      mapRef.current?.animateToRegion({
+        latitude: (minLat + maxLat) / 2,
+        longitude: (minLng + maxLng) / 2,
+        latitudeDelta: Math.max(maxLat - minLat + pad, 0.005),
+        longitudeDelta: Math.max(maxLng - minLng + pad, 0.005),
+      }, 800);
+    }, 300);
+  }, [replayTrip]);
 
   useEffect(() => {
     if (!location) return;
@@ -306,49 +354,77 @@ export default function MapScreen() {
     setPath([]);
     setDistanceKm(0);
     setElapsedSec(0);
+    lastPointRef.current = null;
     startTimeRef.current = new Date().toISOString();
     setIsRecording(true);
 
+    // Request background permission (gracefully falls back if denied)
+    const bgGranted = await requestBackgroundPermission();
+    if (!bgGranted) {
+      Alert.alert(
+        '背景定位未授權',
+        '目前只能在「使用 App 期間」定位。若要退出 App 後繼續記錄，請到系統設定 → 城市探索器 → 定位 → 改為「永遠」。',
+        [{ text: '知道了' }]
+      );
+    }
+
+    // Start background location task
+    try { await startBackgroundTracking(); } catch (_) {}
+
     timerRef.current = setInterval(() => setElapsedSec(s => s + 1), 1000);
 
+    // Foreground watchPosition for live UI updates
     locationSub.current = await Location.watchPositionAsync(
       { accuracy: Location.Accuracy.BestForNavigation, distanceInterval: 5 },
       loc => {
-        const pt: LatLng = { lat: loc.coords.latitude, lng: loc.coords.longitude };
         setLocation(loc);
-        setPath(prev => {
-          if (prev.length === 0) return [pt];
-          const last = prev[prev.length - 1];
-          const d = calcDistanceKm(last, pt);
-          setDistanceKm(total => {
-            const updated = total + d;
-            updateDailyDistance(updated);
-            return updated;
-          });
-          return [...prev, pt];
-        });
       }
     );
+
+    // Poll accumulated background points every 2s to update path & distance
+    pollRef.current = setInterval(async () => {
+      const pts = await getAccumulatedPoints();
+      if (pts.length === 0) return;
+      setPath(pts);
+      if (pts.length >= 2) {
+        let total = 0;
+        for (let i = 1; i < pts.length; i++) total += calcDistanceKm(pts[i - 1], pts[i]);
+        setDistanceKm(total);
+        updateDailyDistance(total);
+      }
+    }, 2000);
   }
 
   async function stopRecording() {
     locationSub.current?.remove();
     if (timerRef.current) clearInterval(timerRef.current);
+    if (pollRef.current) clearInterval(pollRef.current);
     setIsRecording(false);
 
-    if (path.length > 1) {
-      const finalPoint = path[path.length - 1];
+    // Stop background task and get final accumulated points
+    await stopBackgroundTracking();
+    const finalPath = await getAccumulatedPoints();
+
+    // Use background-accumulated points as authoritative path
+    const tripPath = finalPath.length > 1 ? finalPath : path;
+
+    if (tripPath.length > 1) {
+      const finalPoint = tripPath[tripPath.length - 1];
       let area = currentArea;
       try {
         area = await resolveCurrentArea(finalPoint);
         setCurrentArea(area);
       } catch (_) {}
 
+      // Recalculate distance from final path
+      let totalKm = 0;
+      for (let i = 1; i < tripPath.length; i++) totalKm += calcDistanceKm(tripPath[i - 1], tripPath[i]);
+
       addTrip({
         id: `trip_${Date.now()}`,
         date: getTodayString(),
-        distance: distanceKm,
-        path,
+        distance: totalKm,
+        path: tripPath,
         startTime: startTimeRef.current,
         endTime: new Date().toISOString(),
         county: area?.county,
@@ -357,7 +433,7 @@ export default function MapScreen() {
       });
 
       if (area) {
-        addCityPoints(area.county, area.district, Math.floor(distanceKm * 10));
+        addCityPoints(area.county, area.district, Math.floor(totalKm * 10));
         visitDistrict(area.county, area.district);
       }
     }
@@ -431,6 +507,17 @@ export default function MapScreen() {
             lineJoin="round"
           />
         ))}
+
+        {replayPath.length > 1 && (
+          <Polyline
+            key="replay_path"
+            coordinates={replayPath.map(toMapCoordinate)}
+            strokeColor="#fb923c"
+            strokeWidth={5}
+            lineCap="round"
+            lineJoin="round"
+          />
+        )}
       </MapView>
 
       {/* Top AI buttons */}
@@ -447,8 +534,17 @@ export default function MapScreen() {
         </View>
       </SafeAreaView>
 
+      {replayPath.length > 1 && (
+        <View style={styles.replayBanner}>
+          <Text style={styles.replayBannerText}>🔁 軌跡回放中 ({replayPath.length} 個點)</Text>
+          <TouchableOpacity onPress={() => setReplayPath([])} style={styles.replayClose}>
+            <Text style={styles.replayCloseTxt}>結束回放 ✕</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
       {currentArea && (
-        <View style={[styles.areaBadge, isRecording && styles.areaBadgeRecording]}>
+        <View style={[styles.areaBadge, isRecording && styles.areaBadgeRecording, replayPath.length > 1 && styles.areaBadgeWithReplay]}>
           <Text style={styles.areaBadgeText}>📍 {currentArea.county} {currentArea.district}</Text>
         </View>
       )}
@@ -610,6 +706,21 @@ const styles = StyleSheet.create({
   introLoading: { alignItems: 'center', paddingVertical: 48, gap: 16 },
   introLoadingTxt: { color: '#9ca3af', fontSize: 14 },
   introText: { fontSize: 16, color: '#d1d5db', lineHeight: 28 },
+
+  replayBanner: {
+    position: 'absolute', top: 50, alignSelf: 'center',
+    flexDirection: 'row', alignItems: 'center', gap: 10,
+    backgroundColor: '#fb923cee', borderRadius: 12,
+    paddingHorizontal: 16, paddingVertical: 10,
+    borderWidth: 1, borderColor: '#fb923c88',
+  },
+  replayBannerText: { fontSize: 13, fontWeight: '600', color: '#fff' },
+  replayClose: {
+    backgroundColor: '#0f0f1a55', borderRadius: 8,
+    paddingHorizontal: 10, paddingVertical: 4,
+  },
+  replayCloseTxt: { fontSize: 12, color: '#fff', fontWeight: '600' },
+  areaBadgeWithReplay: { top: 122 },
 
   recordBtn: {
     backgroundColor: '#4ade80', paddingHorizontal: 32, paddingVertical: 14,
