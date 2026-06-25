@@ -47,11 +47,11 @@ type PathSegment = {
   strokeWidth: number;
 };
 
-const CURRENT_PATH_PALETTE = ['#22d3ee', '#4ade80', '#facc15'];
-const HISTORY_PATH_PALETTE = ['#818cf8', '#22d3ee', '#4ade80'];
+const CURRENT_PATH_PALETTE = ['#ffffff', '#c8ff80', '#80ff40'];
+const HISTORY_PATH_PALETTE = ['#5abf30', '#7ad840', '#a0f060'];
 const MAX_CURRENT_PATH_SEGMENTS = 240;
-const MAX_HISTORY_PATH_SEGMENTS = 80;
-const MAX_VISIBLE_HISTORY_TRIPS = 80;
+const MAX_HISTORY_PATH_SEGMENTS = 120;
+const MAX_VISIBLE_HISTORY_TRIPS = 120;
 
 function formatAddress(address: Location.LocationGeocodedAddress): string {
   return [
@@ -242,31 +242,63 @@ export default function MapScreen() {
   }
 
   const historicalPathSegments = useMemo(() => {
-    return trips
+    const visibleTrips = trips
       .filter(trip => trip.path.length > 1)
-      .slice(-MAX_VISIBLE_HISTORY_TRIPS)
-      .flatMap((trip, tripIndex, visibleTrips) => {
-        const recency = visibleTrips.length <= 1 ? 1 : tripIndex / (visibleTrips.length - 1);
-        return buildGradientSegments({
-          path: trip.path,
-          keyPrefix: `visited_${trip.id}`,
-          palette: HISTORY_PATH_PALETTE,
-          opacity: 0.22 + recency * 0.28,
-          strokeWidth: 7,
-          maxSegments: MAX_HISTORY_PATH_SEGMENTS,
-        });
+      .slice(-MAX_VISIBLE_HISTORY_TRIPS);
+    return visibleTrips.flatMap((trip, tripIndex) => {
+      const recency = visibleTrips.length <= 1 ? 1 : tripIndex / (visibleTrips.length - 1);
+      // Layer 1: wide soft glow (territory coverage feel)
+      const glow = buildGradientSegments({
+        path: trip.path,
+        keyPrefix: `glow_${trip.id}`,
+        palette: HISTORY_PATH_PALETTE,
+        opacity: 0.13 + recency * 0.08,
+        strokeWidth: 28,
+        maxSegments: MAX_HISTORY_PATH_SEGMENTS,
       });
+      // Layer 2: medium body
+      const body = buildGradientSegments({
+        path: trip.path,
+        keyPrefix: `body_${trip.id}`,
+        palette: HISTORY_PATH_PALETTE,
+        opacity: 0.28 + recency * 0.12,
+        strokeWidth: 14,
+        maxSegments: MAX_HISTORY_PATH_SEGMENTS,
+      });
+      // Layer 3: crisp edge line
+      const edge = buildGradientSegments({
+        path: trip.path,
+        keyPrefix: `edge_${trip.id}`,
+        palette: HISTORY_PATH_PALETTE,
+        opacity: 0.55 + recency * 0.2,
+        strokeWidth: 5,
+        maxSegments: MAX_HISTORY_PATH_SEGMENTS,
+      });
+      return [...glow, ...body, ...edge];
+    });
   }, [trips]);
 
   const currentPathSegments = useMemo(() => {
-    return buildGradientSegments({
-      path: isRecording ? path : [],
-      keyPrefix: 'recording',
+    if (!isRecording || path.length < 2) return [];
+    // Glow under current recording path
+    const glow = buildGradientSegments({
+      path,
+      keyPrefix: 'rec_glow',
       palette: CURRENT_PATH_PALETTE,
-      opacity: 0.95,
-      strokeWidth: 6,
+      opacity: 0.35,
+      strokeWidth: 18,
       maxSegments: MAX_CURRENT_PATH_SEGMENTS,
     });
+    // Bright top line
+    const line = buildGradientSegments({
+      path,
+      keyPrefix: 'rec_line',
+      palette: CURRENT_PATH_PALETTE,
+      opacity: 0.95,
+      strokeWidth: 5,
+      maxSegments: MAX_CURRENT_PATH_SEGMENTS,
+    });
+    return [...glow, ...line];
   }, [isRecording, path]);
 
   useEffect(() => {
