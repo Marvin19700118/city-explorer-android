@@ -14,10 +14,10 @@ async function fetchLocationIntro(locationName: string): Promise<string> {
   if (!GEMINI_KEY) throw new Error('Gemini API 金鑰未設定（EXPO_PUBLIC_GEMINI_API_KEY）');
   const body = {
     system_instruction: { parts: [{ text: `你是台灣在地導遊 AI，用繁體中文介紹這個地方。
-請包含以下面向（挑選最有特色的 3-4 項）：歷史沿革、人文特色、知名人物或名人、特殊風俗習慣、著名景點或地標、在地美食。
-語氣生動活潑，字數控制在 150-300 字之間，分段呈現，讓人讀起來輕鬆有趣。` }] },
+請涵蓋以下面向（每項都要寫，字數要充足）：歷史沿革、人文特色、知名人物或名人、特殊風俗習慣、著名景點或地標、在地美食。
+字數必須超過 250 字，分段呈現，語氣生動活潑，讓人讀起來輕鬆有趣。不可省略任何面向，每個段落至少兩句。` }] },
     contents: [{ role: 'user', parts: [{ text: `請介紹「${locationName}」` }] }],
-    generationConfig: { temperature: 0.8, maxOutputTokens: 1024 },
+    generationConfig: { temperature: 0.8, maxOutputTokens: 2048 },
   };
   const res = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${GEMINI_KEY}`,
