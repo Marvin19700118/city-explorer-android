@@ -46,7 +46,13 @@ function TripCard({ trip }: { trip: Trip }) {
           <Text style={styles.iconText}>{icon}</Text>
         </View>
         <View style={styles.cardMain}>
-          <Text style={styles.cardDate}>{trip.date}</Text>
+          <View style={styles.cardTopRow}>
+            <Text style={styles.cardDate}>{trip.date}</Text>
+            <View style={styles.statsRight}>
+              <Text style={styles.distNum}>{trip.distance.toFixed(2)}</Text>
+              <Text style={styles.distUnit}>km</Text>
+            </View>
+          </View>
           <View style={styles.metaRow}>
             {hasArea && (
               <Text style={styles.areaTag}>{trip.county}{trip.district}</Text>
@@ -55,10 +61,6 @@ function TripCard({ trip }: { trip: Trip }) {
               <Text style={styles.actTag}>{trip.activityType}</Text>
             )}
           </View>
-        </View>
-        <View style={styles.statsRight}>
-          <Text style={styles.distNum}>{trip.distance.toFixed(2)}</Text>
-          <Text style={styles.distUnit}>km</Text>
         </View>
       </View>
 
@@ -216,7 +218,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#1a1a2e', borderRadius: 14, padding: 14,
     marginBottom: 10, borderWidth: 1, borderColor: '#16213e',
   },
-  cardRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  cardRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  cardTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 },
   iconCircle: {
     width: 44, height: 44, borderRadius: 22,
     backgroundColor: '#22d3ee18', alignItems: 'center', justifyContent: 'center',
@@ -224,7 +227,7 @@ const styles = StyleSheet.create({
   },
   iconText: { fontSize: 20 },
   cardMain: { flex: 1 },
-  cardDate: { fontSize: 15, fontWeight: '600', color: '#fff', marginBottom: 4 },
+  cardDate: { fontSize: 15, fontWeight: '600', color: '#fff' },
   metaRow: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
   areaTag: {
     fontSize: 11, color: '#22d3ee', backgroundColor: '#22d3ee18',
@@ -236,8 +239,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6,
     borderWidth: 1, borderColor: '#facc1533',
   },
-  statsRight: { alignItems: 'flex-end' },
-  distNum: { fontSize: 22, fontWeight: 'bold', color: '#4ade80' },
+  statsRight: { alignItems: 'flex-end', flexShrink: 0 },
+  distNum: { fontSize: 20, fontWeight: 'bold', color: '#4ade80' },
   distUnit: { fontSize: 11, color: '#9ca3af' },
 
   detail: {

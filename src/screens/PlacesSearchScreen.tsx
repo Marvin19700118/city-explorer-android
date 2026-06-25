@@ -33,10 +33,6 @@ const CATEGORIES = [
   { type: 'cafe',               label: '咖啡', icon: '☕' },
   { type: 'museum',             label: '博物館', icon: '🏛️' },
   { type: 'park',               label: '公園', icon: '🌿' },
-  { type: 'place_of_worship',   label: '廟宇', icon: '⛩️' },
-  { type: 'shopping_mall',      label: '購物', icon: '🛍️' },
-  { type: 'night_club',         label: '夜市', icon: '🌙' },
-  { type: 'lodging',            label: '住宿', icon: '🏨' },
 ];
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
