@@ -14,8 +14,8 @@ async function fetchLocationIntro(locationName: string): Promise<string> {
   if (!GEMINI_KEY) throw new Error('Gemini API 金鑰未設定（EXPO_PUBLIC_GEMINI_API_KEY）');
   const body = {
     system_instruction: { parts: [{ text: `你是台灣在地導遊 AI，用繁體中文介紹這個地方。
-請涵蓋以下面向（每項都要寫，字數要充足）：歷史沿革、人文特色、知名人物或名人、特殊風俗習慣、著名景點或地標、在地美食。
-字數必須超過 250 字，分段呈現，語氣生動活潑，讓人讀起來輕鬆有趣。不可省略任何面向，每個段落至少兩句。` }] },
+請涵蓋以下所有面向，每項都要有充足內容：歷史沿革、人文特色、知名人物或名人、特殊風俗習慣、著名景點或地標、在地美食。
+字數不限，每個面向至少三句，分段呈現，語氣生動活潑，讓人讀起來輕鬆有趣。內容越豐富越好，不可省略任何面向。` }] },
     contents: [{ role: 'user', parts: [{ text: `請介紹「${locationName}」` }] }],
     generationConfig: { temperature: 0.8, maxOutputTokens: 2048 },
   };
@@ -588,9 +588,9 @@ export default function MapScreen() {
 
       {/* Location Intro Modal */}
       <Modal visible={showIntro} animationType="slide" presentationStyle="pageSheet">
-        <View style={styles.introModal}>
+        <SafeAreaView style={styles.introModal}>
           <View style={styles.introHeader}>
-            <View>
+            <View style={{ flex: 1 }}>
               <Text style={styles.introTitle}>✨ AI 在地介紹</Text>
               <Text style={styles.introSubtitle}>
                 📍 {currentArea ? `${currentArea.county}${currentArea.district}` : '台灣'}
@@ -600,7 +600,12 @@ export default function MapScreen() {
               <Text style={styles.introCloseTxt}>✕</Text>
             </TouchableOpacity>
           </View>
-          <ScrollView contentContainerStyle={styles.introBody}>
+          <ScrollView
+            style={styles.introScroll}
+            contentContainerStyle={styles.introBody}
+            showsVerticalScrollIndicator={true}
+            bounces={true}
+          >
             {introLoading ? (
               <View style={styles.introLoading}>
                 <ActivityIndicator size="large" color="#4ade80" />
@@ -610,7 +615,7 @@ export default function MapScreen() {
               <Text style={styles.introText}>{introText}</Text>
             )}
           </ScrollView>
-        </View>
+        </SafeAreaView>
       </Modal>
 
       {/* Record button */}
@@ -697,15 +702,17 @@ const styles = StyleSheet.create({
   introHeader: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     padding: 16, borderBottomWidth: 1, borderBottomColor: '#2d2d50',
+    flexShrink: 0,
   },
   introTitle: { fontSize: 18, fontWeight: 'bold', color: '#f0f0ff' },
   introSubtitle: { fontSize: 12, color: '#4ade80', marginTop: 2 },
-  introClose: { padding: 4 },
-  introCloseTxt: { fontSize: 18, color: '#6b7280' },
-  introBody: { padding: 20 },
+  introClose: { padding: 8 },
+  introCloseTxt: { fontSize: 20, color: '#6b7280' },
+  introScroll: { flex: 1 },
+  introBody: { padding: 20, paddingBottom: 40 },
   introLoading: { alignItems: 'center', paddingVertical: 48, gap: 16 },
   introLoadingTxt: { color: '#9ca3af', fontSize: 14 },
-  introText: { fontSize: 16, color: '#d1d5db', lineHeight: 28 },
+  introText: { fontSize: 16, color: '#d1d5db', lineHeight: 30 },
 
   replayBanner: {
     position: 'absolute', top: 50, alignSelf: 'center',
