@@ -2,11 +2,12 @@ import React, { useState, useCallback, useRef } from 'react';
 import {
   View, Text, StyleSheet, SafeAreaView, FlatList,
   TouchableOpacity, TextInput, ActivityIndicator,
-  Linking, ScrollView,
+  ScrollView,
 } from 'react-native';
 import * as Location from 'expo-location';
 import ChatbotModal from '../components/ChatbotModal';
 import AttractionInfoModal from '../components/AttractionInfoModal';
+import { openMapDirections } from '../lib/maps';
 
 import { GOOGLE_PLACES_API_KEY as PLACES_KEY, GEMINI_API_KEY as GEMINI_KEY } from '../lib/apiKeys';
 
@@ -145,12 +146,12 @@ function PlaceCard({ place, onChat, onInfo }: {
   }
 
   function openMaps() {
-    const label = encodeURIComponent(place.name);
-    const googleMapsApp = `comgooglemaps://?daddr=${place.lat},${place.lng}&directionsmode=driving&destination_name=${label}`;
-    const googleMapsWeb = `https://www.google.com/maps/dir/?api=1&destination=${place.lat},${place.lng}&destination_place_id=${place.placeId}&travelmode=driving`;
-    Linking.canOpenURL(googleMapsApp)
-      .then(supported => Linking.openURL(supported ? googleMapsApp : googleMapsWeb))
-      .catch(() => Linking.openURL(googleMapsWeb));
+    openMapDirections({
+      lat: place.lat,
+      lng: place.lng,
+      label: place.name,
+      placeId: place.placeId,
+    });
   }
 
   const openStatus = place.openNow === true

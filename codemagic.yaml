@@ -1,10 +1,10 @@
 workflows:
 
-  # ─── Build Only (no Apple account needed) ─────────────────────────────────
-  ios-build-check:
-    name: iOS Build Check
+  # ─── Android build check ─────────────────────────────────────────────────
+  android-build-check:
+    name: Android Build Check
     max_build_duration: 60
-    instance_type: mac_mini_m2
+    instance_type: linux_x2
 
     environment:
       node: 22.15.0
@@ -17,13 +17,12 @@ workflows:
       branch_patterns:
         - pattern: main
           include: true
+        - pattern: codex/*
+          include: true
 
     scripts:
       - name: Install dependencies
         script: npm install --legacy-peer-deps
-
-      - name: Install EAS CLI
-        script: npm install -g eas-cli
 
       - name: Write .env for Metro bundler
         script: |
@@ -33,15 +32,22 @@ workflows:
       - name: Type check
         script: npx tsc --noEmit
 
-      - name: Expo prebuild (generates native iOS folder)
+      - name: Expo prebuild Android
         script: |
+          rm -rf android
           EXPO_PUBLIC_GOOGLE_MAPS_API_KEY=$GOOGLE_MAPS_API_KEY \
           EXPO_PUBLIC_GOOGLE_PLACES_API_KEY=$GOOGLE_PLACES_API_KEY \
           EXPO_PUBLIC_GEMINI_API_KEY=$GEMINI_API_KEY \
-          npx expo prebuild --platform ios --non-interactive
+          npx expo prebuild --platform android --non-interactive
+
+      - name: Build debug APK
+        script: |
+          cd android
+          ./gradlew assembleDebug
 
     artifacts:
-      - ios/
+      - android/app/build/outputs/**/*.apk
+      - android/app/build/outputs/**/*.aab
 
     publishing:
       email:
@@ -51,88 +57,46 @@ workflows:
           success: true
           failure: true
 
-  # ─── iOS TestFlight ────────────────────────────────────────────────────────
-  ios-testflight:
-    name: iOS TestFlight
+  # ─── Android release bundle ──────────────────────────────────────────────
+  android-release:
+    name: Android Release AAB
     max_build_duration: 90
-    instance_type: mac_mini_m2
+    instance_type: linux_x2
 
     environment:
       node: 22.15.0
       groups:
-        - app_store_credentials
         - google_services
-      vars:
-        BUNDLE_ID: com.cityexplorers.app
-      ios_signing:
-        distribution_type: app_store
-        bundle_identifier: com.cityexplorers.app
 
     scripts:
       - name: Install dependencies
         script: npm install --legacy-peer-deps
 
-      - name: Install EAS CLI
-        script: npm install -g eas-cli
-
       - name: Write .env for Metro bundler
         script: |
           printf "EXPO_PUBLIC_GOOGLE_MAPS_API_KEY=%s\nEXPO_PUBLIC_GOOGLE_PLACES_API_KEY=%s\nEXPO_PUBLIC_GEMINI_API_KEY=%s\n" \
             "$GOOGLE_MAPS_API_KEY" "$GOOGLE_PLACES_API_KEY" "$GEMINI_API_KEY" > .env
-          echo "=== .env written ==="
-          echo "MAPS key length: ${#GOOGLE_MAPS_API_KEY}"
-          echo "PLACES key length: ${#GOOGLE_PLACES_API_KEY}"
-          echo "GEMINI key length: ${#GEMINI_API_KEY}"
-          echo "GEMINI key prefix: ${GEMINI_API_KEY:0:8}"
 
       - name: Type check
         script: npx tsc --noEmit
 
-      - name: Expo prebuild
+      - name: Expo prebuild Android
         script: |
-          rm -rf ios
+          rm -rf android
           EXPO_PUBLIC_GOOGLE_MAPS_API_KEY=$GOOGLE_MAPS_API_KEY \
           EXPO_PUBLIC_GOOGLE_PLACES_API_KEY=$GOOGLE_PLACES_API_KEY \
           EXPO_PUBLIC_GEMINI_API_KEY=$GEMINI_API_KEY \
-          npx expo prebuild --platform ios --non-interactive
-          echo "=== BuildNumber in Info.plist ==="
-          grep -A1 CFBundleVersion ios/app/Info.plist || true
+          npx expo prebuild --platform android --non-interactive
 
-      - name: Verify Google Maps API key injection
+      - name: Build release bundle
         script: |
-          echo "=== Checking AppDelegate for GMSServices key ==="
-          grep -r "GMSServices\|googleMapsApiKey\|provideAPIKey" ios/ || echo "WARNING: GMSServices key not found in ios/"
-          echo "=== EXPO_PUBLIC_GOOGLE_MAPS_API_KEY is set: $([ -n "$EXPO_PUBLIC_GOOGLE_MAPS_API_KEY" ] && echo YES || echo NO) ==="
-
-      - name: Install CocoaPods
-        script: |
-          cd ios && pod install
-
-      - name: Set up code signing
-        script: |
-          xcode-project use-profiles
-
-      - name: Build IPA
-        script: |
-          WORKSPACE=$(find ios -maxdepth 1 -name "*.xcworkspace" | head -1)
-          echo "Workspace: $WORKSPACE"
-          xcode-project build-ipa \
-            --workspace "$WORKSPACE" \
-            --scheme app \
-            --config Release \
-            --archive-directory "$CM_BUILD_DIR/xcarchive" \
-            --ipa-directory "$CM_BUILD_DIR/ipa"
+          cd android
+          ./gradlew bundleRelease
 
     artifacts:
-      - $CM_BUILD_DIR/ipa/*.ipa
-      - /tmp/xcodebuild_logs/*.log
+      - android/app/build/outputs/**/*.aab
 
     publishing:
-      app_store_connect:
-        api_key: $APP_STORE_CONNECT_PRIVATE_KEY
-        key_id: $APP_STORE_CONNECT_KEY_IDENTIFIER
-        issuer_id: $APP_STORE_CONNECT_ISSUER_ID
-        submit_to_testflight: false
       email:
         recipients:
           - marvin_hsu@asus.com

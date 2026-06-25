@@ -5,8 +5,10 @@ const geminiKey = process.env.EXPO_PUBLIC_GEMINI_API_KEY || '';
 module.exports = {
   expo: {
     name: '城市探索器',
-    slug: 'city-explorer',
+    slug: 'city-explorer-android',
     version: '1.0.0',
+    platforms: ['android'],
+    githubUrl: 'https://github.com/Marvin19700118/city-explorer-android',
     orientation: 'portrait',
     icon: './assets/icon.png',
     userInterfaceStyle: 'dark',
@@ -18,30 +20,15 @@ module.exports = {
       googlePlacesApiKey: placesKey,
       geminiApiKey: geminiKey,
     },
-    ios: {
-      supportsTablet: false,
-      bundleIdentifier: 'com.cityexplorers.app',
-      buildNumber: '29',
-      appleTeamId: '562J883QRC',
-      config: {
-        googleMapsApiKey: mapsKey,
-      },
-      infoPlist: {
-        NSLocationWhenInUseUsageDescription: '我們需要您的位置來顯示附近景點並記錄您的探索路線。',
-        NSLocationAlwaysAndWhenInUseUsageDescription: '我們需要您的位置來記錄您的探索路線。',
-        NSMotionUsageDescription: '我們需要讀取您的步數來更新每日探索任務。',
-        NSCameraUsageDescription: '允許拍照上傳給 AI 導遊分析。',
-        NSPhotoLibraryUsageDescription: '允許從相簿選取照片上傳給 AI 導遊分析。',
-        UIBackgroundModes: ['location'],
-        LSApplicationQueriesSchemes: ['comgooglemaps', 'googlemaps'],
-      },
-    },
     android: {
+      versionCode: 1,
+      backgroundColor: '#0f0f1a',
       adaptiveIcon: {
         backgroundColor: '#0f0f1a',
-        foregroundImage: './assets/adaptive-icon.png',
+        foregroundImage: './assets/android-icon-foreground.png',
+        monochromeImage: './assets/android-icon-monochrome.png',
       },
-      package: 'com.cityexplorers.app',
+      package: 'com.marvinhsu.cityexplorer.android',
       config: {
         googleMaps: {
           apiKey: mapsKey,
@@ -52,18 +39,21 @@ module.exports = {
         'android.permission.ACCESS_COARSE_LOCATION',
         'android.permission.ACCESS_BACKGROUND_LOCATION',
         'android.permission.ACTIVITY_RECOGNITION',
+        'android.permission.FOREGROUND_SERVICE',
+        'android.permission.FOREGROUND_SERVICE_LOCATION',
+        'android.permission.POST_NOTIFICATIONS',
         'android.permission.RECEIVE_BOOT_COMPLETED',
         'android.permission.VIBRATE',
       ],
+      blockedPermissions: ['android.permission.RECORD_AUDIO'],
       predictiveBackGestureEnabled: false,
-    },
-    web: {
-      favicon: './assets/favicon.png',
     },
     plugins: [
       [
         'expo-location',
         {
+          isAndroidBackgroundLocationEnabled: true,
+          isAndroidForegroundServiceEnabled: true,
           locationAlwaysAndWhenInUsePermission: '我們需要您的位置來記錄您的探索路線。',
         },
       ],

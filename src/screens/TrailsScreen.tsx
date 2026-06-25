@@ -1,12 +1,13 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, SafeAreaView,
-  TouchableOpacity, TextInput, Linking, ActivityIndicator, FlatList,
+  TouchableOpacity, TextInput, ActivityIndicator, FlatList,
 } from 'react-native';
 import * as Location from 'expo-location';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useGame } from '../context/GameContext';
 import { TRAIL_ROUTES, TRAIL_CITIES, TrailRoute } from '../lib/trailRoutes';
+import { openMapSearch } from '../lib/maps';
 
 const API_KEY = process.env.EXPO_PUBLIC_GEMINI_API_KEY ?? '';
 const TRAIL_AI_CACHE_PREFIX = 'city_explorer_ai_cache:trail_intro:';
@@ -71,10 +72,9 @@ async function fetchTrailIntro(trail: TrailRoute): Promise<string> {
   return text;
 }
 
-function getTrailMapsUrl(trail: TrailRoute): string {
+function openTrailMaps(trail: TrailRoute): void {
   const query = [trail.name, trail.entrance, trail.area].filter(Boolean).join(' ');
-  if (query) return `https://maps.google.com/?q=${encodeURIComponent(query)}`;
-  return `https://maps.google.com/?q=${trail.lat},${trail.lng}`;
+  openMapSearch(query, { lat: trail.lat, lng: trail.lng });
 }
 
 function TrailCard({ trail, dist, done, onToggleDone }: {
@@ -131,7 +131,7 @@ function TrailCard({ trail, dist, done, onToggleDone }: {
               <Text style={styles.detailLabel}>📍 入口：{trail.entrance}</Text>
               <TouchableOpacity
                 style={styles.mapsBtn}
-                onPress={() => Linking.openURL(getTrailMapsUrl(trail))}
+                onPress={() => openTrailMaps(trail)}
               >
                 <Text style={styles.mapsBtnText}>📍 Google Maps 導航前往起點</Text>
               </TouchableOpacity>

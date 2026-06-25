@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   View, Text, StyleSheet, SafeAreaView,
-  TouchableOpacity, ActivityIndicator, FlatList, Linking,
+  TouchableOpacity, ActivityIndicator, FlatList,
 } from 'react-native';
 import * as Location from 'expo-location';
 import { GOOGLE_PLACES_API_KEY, GEMINI_API_KEY } from '../lib/apiKeys';
+import { openMapDirections } from '../lib/maps';
 
 const MIN_RATING = 4.0;
 const SEARCH_RADIUS = 3000;
@@ -111,13 +112,12 @@ function RestaurantCard({ item }: { item: Restaurant }) {
   }
 
   function openMaps() {
-    const label = encodeURIComponent(item.name);
-    // Try Google Maps app first (comgooglemaps://), fallback to universal URL
-    const googleMapsApp = `comgooglemaps://?daddr=${item.lat},${item.lng}&directionsmode=driving&destination_name=${label}`;
-    const googleMapsWeb = `https://www.google.com/maps/dir/?api=1&destination=${item.lat},${item.lng}&destination_place_id=${item.placeId}&travelmode=driving`;
-    Linking.canOpenURL(googleMapsApp)
-      .then(supported => Linking.openURL(supported ? googleMapsApp : googleMapsWeb))
-      .catch(() => Linking.openURL(googleMapsWeb));
+    openMapDirections({
+      lat: item.lat,
+      lng: item.lng,
+      label: item.name,
+      placeId: item.placeId,
+    });
   }
 
   return (
