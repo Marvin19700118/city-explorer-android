@@ -182,7 +182,12 @@ export default function TrailsScreen() {
   }, [search, selectedCity, userLat, userLng, showCompleted, completedIdSet]);
 
   function toggleComplete(id: string) {
-    completeTrail(id, !completedIdSet.has(id));
+    const isCurrentlyDone = completedIdSet.has(id);
+    completeTrail(id, !isCurrentlyDone);
+    // If unchecking while in completed view, return to all-trails list
+    if (isCurrentlyDone && showCompleted) {
+      setShowCompleted(false);
+    }
   }
 
   const listHeader = (
