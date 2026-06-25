@@ -156,6 +156,7 @@ export default function TrailsScreen() {
   const [userLng, setUserLng] = useState<number | null>(null);
   const [search, setSearch] = useState('');
   const [selectedCity, setSelectedCity] = useState('全部');
+  const [showCompleted, setShowCompleted] = useState(false);
 
   useEffect(() => {
     Location.getCurrentPositionAsync({}).then(loc => {
@@ -164,24 +165,52 @@ export default function TrailsScreen() {
     }).catch(() => {});
   }, []);
 
+  const completedIdSet = useMemo(() => new Set(completedTrailIds), [completedTrailIds]);
+
   const filteredTrails = useMemo(() => {
     return [...TRAIL_ROUTES]
       .filter(t => {
+        if (showCompleted) return completedIdSet.has(t.id);
         const matchCity = selectedCity === '全部' || t.city === selectedCity;
         const matchSearch = !search || t.name.includes(search) || t.area.includes(search) || t.trailType.includes(search);
-        return matchCity && matchSearch;
+        return matchCity && matchSearch && !completedIdSet.has(t.id);
       })
       .sort((a, b) => {
         if (userLat === null || userLng === null) return 0;
         return calcDistanceKm(userLat, userLng, a.lat, a.lng) - calcDistanceKm(userLat, userLng, b.lat, b.lng);
       });
-  }, [search, selectedCity, userLat, userLng]);
-
-  const completedIdSet = useMemo(() => new Set(completedTrailIds), [completedTrailIds]);
+  }, [search, selectedCity, userLat, userLng, showCompleted, completedIdSet]);
 
   function toggleComplete(id: string) {
     completeTrail(id, !completedIdSet.has(id));
   }
+
+  const listHeader = (
+    <>
+      {/* City tabs — only shown when not in completed mode */}
+      {!showCompleted && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.cityTabBar} contentContainerStyle={styles.cityTabContent}>
+          {TRAIL_CITIES.map(city => (
+            <TouchableOpacity
+              key={city}
+              style={[styles.cityTab, selectedCity === city && styles.cityTabActive]}
+              onPress={() => setSelectedCity(city)}
+            >
+              <Text style={[styles.cityTabText, selectedCity === city && styles.cityTabTextActive]}>{city}</Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+      )}
+
+      {/* Result count — lives inside FlatList header so it's never covered */}
+      <Text style={styles.resultCount}>
+        {showCompleted
+          ? `已完成 ${filteredTrails.length} 條步道 🎉`
+          : `${selectedCity === '全部' ? '' : `${selectedCity} · `}${filteredTrails.length} 條${userLat ? '（由近到遠）' : ''}`
+        }
+      </Text>
+    </>
+  );
 
   return (
     <SafeAreaView style={styles.container}>
@@ -189,48 +218,65 @@ export default function TrailsScreen() {
       <View style={styles.header}>
         <Text style={styles.title}>🏔️ 步道管理</Text>
         <View style={styles.statsRow}>
-          <View style={styles.statBox}><Text style={styles.statNum}>{TRAIL_ROUTES.length}</Text><Text style={styles.statLbl}>步道</Text></View>
-          <View style={styles.statBox}><Text style={styles.statNum}>{completedTrailIds.length}</Text><Text style={styles.statLbl}>已完成</Text></View>
-          <View style={styles.statBox}><Text style={styles.statNum}>{((completedTrailIds.length / TRAIL_ROUTES.length) * 100).toFixed(0)}%</Text><Text style={styles.statLbl}>完成率</Text></View>
+          <View style={styles.statBox}>
+            <Text style={styles.statNum}>{TRAIL_ROUTES.length}</Text>
+            <Text style={styles.statLbl}>步道</Text>
+          </View>
+          <TouchableOpacity
+            style={[styles.statBox, showCompleted && styles.statBoxActive]}
+            onPress={() => setShowCompleted(v => !v)}
+            activeOpacity={0.75}
+          >
+            <Text style={[styles.statNum, showCompleted && styles.statNumActive]}>{completedTrailIds.length}</Text>
+            <Text style={[styles.statLbl, showCompleted && styles.statLblActive]}>已完成 {showCompleted ? '▲' : '▼'}</Text>
+          </TouchableOpacity>
+          <View style={styles.statBox}>
+            <Text style={styles.statNum}>{((completedTrailIds.length / TRAIL_ROUTES.length) * 100).toFixed(0)}%</Text>
+            <Text style={styles.statLbl}>完成率</Text>
+          </View>
         </View>
-        <TextInput
-          style={styles.searchBox}
-          placeholder="搜尋步道名稱、地區或類型..."
-          placeholderTextColor="#6b7280"
-          value={search}
-          onChangeText={setSearch}
-        />
+        {!showCompleted && (
+          <TextInput
+            style={styles.searchBox}
+            placeholder="搜尋步道名稱、地區或類型..."
+            placeholderTextColor="#6b7280"
+            value={search}
+            onChangeText={setSearch}
+          />
+        )}
+        {showCompleted && (
+          <TouchableOpacity style={styles.backToAllBtn} onPress={() => setShowCompleted(false)}>
+            <Text style={styles.backToAllText}>← 返回全部步道</Text>
+          </TouchableOpacity>
+        )}
       </View>
 
-      {/* City tabs */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.cityTabBar} contentContainerStyle={styles.cityTabContent}>
-        {TRAIL_CITIES.map(city => (
-          <TouchableOpacity
-            key={city}
-            style={[styles.cityTab, selectedCity === city && styles.cityTabActive]}
-            onPress={() => setSelectedCity(city)}
-          >
-            <Text style={[styles.cityTabText, selectedCity === city && styles.cityTabTextActive]}>{city}</Text>
-          </TouchableOpacity>
-        ))}
-      </ScrollView>
-
-      {/* Result count */}
-      <Text style={styles.resultCount}>
-        {selectedCity === '全部' ? '' : `${selectedCity} · `}
-        {filteredTrails.length} 條{userLat ? '（由近到遠）' : ''}
-      </Text>
-
-      {/* Trail list */}
+      {/* Trail list — ListHeaderComponent ensures city tabs + count are never covered */}
       <FlatList
         data={filteredTrails}
         keyExtractor={t => t.id}
         contentContainerStyle={styles.list}
+        ListHeaderComponent={listHeader}
+        ListEmptyComponent={
+          <View style={styles.emptyBox}>
+            <Text style={styles.emptyEmoji}>{showCompleted ? '🏅' : '🔍'}</Text>
+            <Text style={styles.emptyText}>
+              {showCompleted ? '還沒完成任何步道\n勾選步道完成後會出現在這裡' : '找不到符合條件的步道'}
+            </Text>
+          </View>
+        }
         renderItem={({ item }) => {
           const dist = userLat !== null && userLng !== null
             ? calcDistanceKm(userLat, userLng, item.lat, item.lng)
             : null;
-          return <TrailCard trail={item} dist={dist} done={completedIdSet.has(item.id)} onToggleDone={() => toggleComplete(item.id)} />;
+          return (
+            <TrailCard
+              trail={item}
+              dist={dist}
+              done={completedIdSet.has(item.id)}
+              onToggleDone={() => toggleComplete(item.id)}
+            />
+          );
         }}
       />
     </SafeAreaView>
@@ -242,11 +288,19 @@ const styles = StyleSheet.create({
   header: { padding: 16, paddingBottom: 8 },
   title: { fontSize: 20, fontWeight: 'bold', color: '#fff', marginBottom: 12 },
   statsRow: { flexDirection: 'row', gap: 8, marginBottom: 12 },
-  statBox: { flex: 1, backgroundColor: '#1a1a2e', borderRadius: 10, padding: 10, alignItems: 'center' },
+  statBox: { flex: 1, backgroundColor: '#1a1a2e', borderRadius: 10, padding: 10, alignItems: 'center', borderWidth: 1, borderColor: 'transparent' },
+  statBoxActive: { borderColor: '#4ade80', backgroundColor: '#1a2e1a' },
   statNum: { fontSize: 20, fontWeight: 'bold', color: '#4ade80' },
+  statNumActive: { color: '#86efac' },
   statLbl: { fontSize: 11, color: '#9ca3af', marginTop: 2 },
+  statLblActive: { color: '#4ade80', fontWeight: '600' },
+  backToAllBtn: { marginTop: 8, paddingVertical: 8, paddingHorizontal: 12, backgroundColor: '#1a1a2e', borderRadius: 8, alignSelf: 'flex-start', borderWidth: 1, borderColor: '#374151' },
+  backToAllText: { color: '#9ca3af', fontSize: 13 },
+  emptyBox: { alignItems: 'center', paddingVertical: 48 },
+  emptyEmoji: { fontSize: 40, marginBottom: 12 },
+  emptyText: { color: '#6b7280', fontSize: 14, textAlign: 'center', lineHeight: 22 },
   searchBox: { backgroundColor: '#1a1a2e', borderRadius: 10, padding: 10, color: '#fff', fontSize: 14, borderWidth: 1, borderColor: '#16213e' },
-  cityTabBar: { maxHeight: 44 },
+  cityTabBar: { marginBottom: 4 },
   cityTabContent: { paddingHorizontal: 12, gap: 8, paddingVertical: 6 },
   cityTab: { paddingHorizontal: 14, paddingVertical: 6, borderRadius: 16, backgroundColor: '#1a1a2e', borderWidth: 1, borderColor: '#374151' },
   cityTabActive: { backgroundColor: '#4ade80', borderColor: '#4ade80' },
