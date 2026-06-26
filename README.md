@@ -69,13 +69,19 @@ Use separate Google API keys:
 Generate native Android files:
 
 ```bash
-npm run prebuild:android
+npm run generate:android
+```
+
+Build a debug APK locally after prebuild:
+
+```bash
+npm run build:android
 ```
 
 Build a release APK locally after prebuild:
 
 ```bash
-npm run build:android
+npm run build:android:release
 ```
 
 Build a Play Store AAB locally after prebuild:

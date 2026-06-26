@@ -1,6 +1,6 @@
 workflows:
 
-  # ─── Android build check ─────────────────────────────────────────────────
+  # Android build check
   android-build-check:
     name: Android Build Check
     max_build_duration: 60
@@ -35,10 +35,12 @@ workflows:
       - name: Expo prebuild Android
         script: |
           rm -rf android
+          export CI=1
+          export NODE_ENV=development
           EXPO_PUBLIC_GOOGLE_MAPS_API_KEY=$GOOGLE_MAPS_API_KEY \
           EXPO_PUBLIC_GOOGLE_PLACES_API_KEY=$GOOGLE_PLACES_API_KEY \
           EXPO_PUBLIC_GEMINI_API_KEY=$GEMINI_API_KEY \
-          npx expo prebuild --platform android --non-interactive
+          npx expo prebuild --platform android
 
       - name: Build debug APK
         script: |
@@ -57,7 +59,7 @@ workflows:
           success: true
           failure: true
 
-  # ─── Android release bundle ──────────────────────────────────────────────
+  # Android release bundle
   android-release:
     name: Android Release AAB
     max_build_duration: 90
@@ -83,10 +85,12 @@ workflows:
       - name: Expo prebuild Android
         script: |
           rm -rf android
+          export CI=1
+          export NODE_ENV=production
           EXPO_PUBLIC_GOOGLE_MAPS_API_KEY=$GOOGLE_MAPS_API_KEY \
           EXPO_PUBLIC_GOOGLE_PLACES_API_KEY=$GOOGLE_PLACES_API_KEY \
           EXPO_PUBLIC_GEMINI_API_KEY=$GEMINI_API_KEY \
-          npx expo prebuild --platform android --non-interactive
+          npx expo prebuild --platform android
 
       - name: Build release bundle
         script: |

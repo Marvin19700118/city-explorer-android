@@ -33,9 +33,10 @@
   },
   "scripts": {
     "start": "expo start",
-    "android": "expo start --android",
-    "prebuild:android": "expo prebuild --platform android",
-    "build:android": "cd android && gradlew.bat assembleRelease",
+    "android": "expo run:android",
+    "generate:android": "expo prebuild --platform android",
+    "build:android": "cd android && gradlew.bat assembleDebug",
+    "build:android:release": "cd android && gradlew.bat assembleRelease",
     "bundle:android": "cd android && gradlew.bat bundleRelease"
   },
   "private": true
